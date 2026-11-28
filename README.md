@@ -50,7 +50,17 @@ docs/notes.md   메모리 구조와 조사 기록
 
 ## 설치와 실행
 
-필요한 것: Windows, Steam판 PICO PARK, Visual Studio 2022(C++), Python 3.12, (조사용) Ghidra 12 + JDK 25
+필요한 것: Windows, Steam판 PICO PARK, Visual Studio 2022(C++, Build Tools도 됨), Python 3.12, (조사용) Ghidra 12 + JDK 25
+
+경로는 PC마다 다르므로 고정하지 않는다. 명령은 저장소 루트에서 실행한다.
+
+| 무엇 | 찾는 방법 |
+|---|---|
+| 게임 폴더 | `PIKOPARK_GAME_DIR` 환경 변수, 없으면 Steam `libraryfolders.vdf`의 라이브러리 중 `appmanifest_1509960.acf`가 있는 곳 (`tools\gamedir.ps1`) |
+| 작업 폴더 | 스크립트 위치 기준 상대 경로 |
+| vcvars64.bat | `VCVARS64` 환경 변수, 없으면 vswhere로 찾음 |
+| Ghidra | `GHIDRA_INSTALL_DIR` 환경 변수, 없으면 `C:\Tools\ghidra_*` 중 최신 |
+| Claude Code | `~\.local\bin\claude.exe`, 없으면 PATH의 `claude` |
 
 ```powershell
 # 1. 프록시 빌드
@@ -63,8 +73,9 @@ python -m venv .venv
 # 3. ffmpeg: bin\ffmpeg.exe 에 둔다 (녹화용)
 
 # 4. 게임에서 스테이지 스크립트 추출 (re/lua 생성; 게임 업데이트 후에도 다시)
-copy "D:\SteamLibrary\steamapps\common\PICO_PARK_ONLINE\pico_park.exe" re\bin\
-python tools\extract_lua.py
+New-Item -ItemType Directory -Force re\bin | Out-Null
+Copy-Item (Join-Path (tools\gamedir.ps1) pico_park.exe) re\bin\
+.\.venv\Scripts\python.exe tools\extract_lua.py
 
 # 5. 게임 폴더에 pikoagent.ini ([hooks] pads=8) 를 두고, DLL 복사 후 실행
 tools\restart_game.ps1
@@ -72,7 +83,10 @@ tools\restart_game.ps1
 # 6. 8인 게임으로 원하는 스테이지까지 (월드, 스테이지)
 python tools\goto_stage.py 8 1 1
 
-# 7. 에이전트 실행 (전용 Claude Code 설정 폴더에 로그인 필요)
+# 7. 에이전트 전용 Claude Code 설정 폴더에 로그인 (PC마다 한 번, 브라우저 승인 후 코드 붙여넣기)
+powershell -NoExit -File tools\agent_login.ps1
+
+# 8. 에이전트 실행
 .\.venv\Scripts\python.exe agent\run_agent.py "1-1을 클리어해줘" --model opus
 ```
 

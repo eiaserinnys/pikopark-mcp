@@ -2,11 +2,14 @@
 
 usage: run_agent.py "first message" [--model opus] [--effort medium] [--resume SESSION]
 Writes agent/logs/<time>.jsonl (stream-json events) and prints a readable trace."""
-import argparse, datetime, json, os, subprocess, sys
+import argparse, datetime, json, os, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+# Claude Code CLI: the native installer's location, else whatever is on PATH.
 CLAUDE = os.path.expanduser(r"~\.local\bin\claude.exe")
+if not os.path.exists(CLAUDE):
+    CLAUDE = shutil.which("claude") or CLAUDE
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 
 

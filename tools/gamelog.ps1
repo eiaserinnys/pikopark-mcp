@@ -1,6 +1,6 @@
 # Print the proxy log (opened with sharing, the game keeps writing it).
 param([int]$Tail = 0)
-$path = "D:\SteamLibrary\steamapps\common\PICO_PARK_ONLINE\pikoagent.log"
+$path = Join-Path (& "$PSScriptRoot\gamedir.ps1") "pikoagent.log"
 $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
 $sr = New-Object System.IO.StreamReader -ArgumentList $fs
 $lines = $sr.ReadToEnd() -split "`n"

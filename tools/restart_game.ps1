@@ -1,9 +1,13 @@
 # Close PICO PARK (if running), install the freshly built proxy DLL, relaunch.
 # Default: start the exe directly (SteamAppId in the environment) so Steam does not inject its overlay,
 # whose Present hook fights ours. -ViaSteam launches through Steam instead.
+# Game folder: see gamedir.ps1 (PIKOPARK_GAME_DIR or the Steam library).
 param([int]$WaitSeconds = 15, [switch]$ViaSteam)
-$game = "D:\SteamLibrary\steamapps\common\PICO_PARK_ONLINE"
-$dll  = "C:\WorkSpace\pikopark-mcp\native\proxy\out\dinput8.dll"
+$ErrorActionPreference = 'Stop'
+$game = & "$PSScriptRoot\gamedir.ps1"
+$dll  = Join-Path $PSScriptRoot "..\native\proxy\out\dinput8.dll"
+if (-not (Test-Path $dll)) { throw "proxy DLL not built: $dll (run native\proxy\build.bat)" }
+$ErrorActionPreference = 'Continue'
 foreach ($p in @(Get-Process pico_park -ErrorAction SilentlyContinue)) {
     try { $null = $p.CloseMainWindow() } catch {}
     try { if (-not $p.WaitForExit(5000)) { Stop-Process -Id $p.Id -Force -Confirm:$false } } catch { try { Stop-Process -Id $p.Id -Force -Confirm:$false } catch {} }
