@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# build output, third-party binaries
+native/proxy/out/
+bin/
+
+# game-derived material: copyrighted game content, regenerated from your own install (see README)
+re/bin/
+re/ghidra/
+re/lua/
+re/out/
+
+# local runs
+scratch/
+agent/logs/
+agent/work/
