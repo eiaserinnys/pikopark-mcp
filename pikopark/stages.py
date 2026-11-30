@@ -103,6 +103,31 @@ def _lua_list(t) -> list:
     return out
 
 
+def _clean(src: str) -> str:
+    """Cut what follows the script's last closing brace: in some copies the next asset of the exe is glued on
+    ("OggS..." of a sound file), which made time_limit01, bowwow01 and traffic_light01 fail to load."""
+    k = src.find("OggS")
+    if k >= 0:
+        src = src[:k]
+    k = src.rfind("}")
+    if k >= 0 and re.search(r"[^\s;]", re.sub(r"--[^\n]*", "", src[k + 1:])):
+        return src[:k + 1] + "\n"
+    return src
+
+
+def _new_format(stage) -> bool:
+    """createTable rows in the current layout {0, cond, "Class", name, x, y, ...}. Some exe copies are old-engine
+    scripts {0, "Class", name, x, y, ...} (2-1 stage_constraint01 @009628a0): their rows misparse."""
+    try:
+        t = stage["createTable"]
+        first = t[1] if t is not None else None
+        if first is None:
+            return True
+        return isinstance(first[2], (int, float)) and isinstance(first[3], str)
+    except Exception:
+        return True
+
+
 def load_all() -> dict[str, StageDef]:
     lua = LuaRuntime(unpack_returned_tuples=True, register_eval=False)
     g = lua.globals()
@@ -118,18 +143,26 @@ def load_all() -> dict[str, StageDef]:
         copies.setdefault(os.path.basename(f).split("@")[0], []).append(f)
     source: dict[str, str] = {}
     pending = sorted(copies)
-    for _ in range(4):   # the first copy (by offset) that runs wins; retry: scripts may read other stages
-        failed = []
+    for _ in range(4):   # the first copy (by offset) that runs and has the current row layout wins;
+        failed = []      # retry: scripts may read other stages
         for name in pending:
+            fallback = None
             for f in copies[name]:
                 try:
-                    lua.execute(open(f, encoding="utf-8").read())
-                    source[name] = os.path.basename(f)
-                    break
+                    src = _clean(open(f, encoding="utf-8", errors="replace").read())
+                    lua.execute(src)
                 except Exception:
                     continue
+                if _new_format(g[name]):
+                    source[name] = os.path.basename(f)
+                    break
+                fallback = fallback or (f, src)
             else:
-                failed.append(name)
+                if fallback:             # only old-layout copies: keep the first one
+                    lua.execute(fallback[1])
+                    source[name] = os.path.basename(fallback[0])
+                else:
+                    failed.append(name)
         if len(failed) == len(pending):
             break
         pending = failed

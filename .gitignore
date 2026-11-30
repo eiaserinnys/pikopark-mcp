@@ -12,6 +12,7 @@ re/bin/
 re/ghidra/
 re/lua/
 re/out/
+re/save/
 
 # local runs
 scratch/

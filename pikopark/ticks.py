@@ -36,7 +36,7 @@ function toward(i, x, tol)
   if p.x < x - tol then return "right" elseif p.x > x + tol then return "left" end
   return nil
 end
--- objects on the screen of one kind (e.g. "key", "door", "platform", "switch", "box", "wall")
+-- objects on the screen of one kind (e.g. "key", "door", "platform", "switch", "bridge", "box", "wall")
 function all(kind)
   local out = {}
   for _, a in ipairs(A) do if a.kind == kind then out[#out + 1] = a end end
@@ -79,7 +79,7 @@ class TickRunner:
 
     def _publish(self, lua, s: Snap, t: int, st, prev: Snap | None):
         """What tick(t) may read: every player, and only the objects on the screen, described as drawn
-        (screen.py): kind ("door", "key", "platform", ...), position, open/pressed, the number drawn, motion."""
+        (screen.py): kind ("door", "key", "platform", ...), drawn area, open/pressed, the number drawn, motion."""
         from . import screen
         g = lua.globals()
         v = screen.make_view(self.g, s, st, prev)
@@ -88,17 +88,18 @@ class TickRunner:
         for i, p in enumerate(ps):
             on = [j + 1 for j, q in enumerate(ps) if j != i and q.state not in ("clear", "dead")
                   and abs(p.y - (q.y - PLAYER_H)) < 3 and abs(p.x - q.x) < PLAYER_W]
-            P[i + 1] = lua.table_from({"x": p.x, "y": p.y, "vx": p.vx, "vy": p.vy, "state": p.state,
+            y = screen.feet(p)   # the same feet height as the state text (= the surface stood on)
+            P[i + 1] = lua.table_from({"x": p.x, "y": y, "vx": p.vx, "vy": p.vy, "state": p.state,
                                        "face": "right" if p.face >= 0 else "left", "in_air": abs(p.vy) > 0.3,
                                        "on_head_of": on[0] if on else None,
-                                       "cx": p.x + PLAYER_W / 2, "top": p.y - PLAYER_H, "n": i + 1})
+                                       "left": p.x - PLAYER_W / 2, "right": p.x + PLAYER_W / 2,
+                                       "cx": p.x, "top": y - PLAYER_H, "n": i + 1})
         A = lua.table()
-        for k, a in enumerate(screen.visible_objects(v)):
-            f = screen.object_facts(v, a)
-            d = {"kind": screen.LOOKS.get(a.cls, a.cls), "x": a.x, "y": a.y, "moving": f["moving"]}
-            for key in ("open", "pressed", "label", "w", "h"):
-                if key in f:
-                    d[key] = f[key]
+        for k, o in enumerate(screen.screen_objects(v)):
+            d = {key: val for key, val in o.items() if val is not None and not isinstance(val, list)}
+            for key in ("label_hidden_by", "label_partly_behind"):
+                if o.get(key):
+                    d[key] = lua.table_from(o[key])
             A[k + 1] = lua.table_from(d)
         g.P, g.A, g.T, g.FRAME = P, A, t, s.frame
         g.N = len(ps)

@@ -28,12 +28,16 @@ def game() -> Game:
 STATE_DOC = """What the game screen shows right now, as text (read from the game's memory).
 The game is paused whenever no run_ticks is running, so this is exactly what the next run starts from.
 Only what is on the screen: the camera follows the group of players, terrain and objects outside the
-screen are not listed. Every player (P1..P8): position, facing, standing / standing on another player's
-head / in the air going up / falling / moving / inside the door. Objects as they look: door (open or
-closed), key, switch (up or pressed down), boxes and platforms (with any number drawn on them), walls,
-bridge blocks, and whether they are moving. Then a text map of the screen area (# terrain, . open).
-Coordinates are world units: x grows to the right, y grows DOWNWARD; a player's (x, y) is its left edge
-and its feet. One map chip = the stage's chip size (48 in world 1)."""
+screen are not listed, and anything cut by the screen edge is given up to the edge ("continues past the
+right edge of the screen").
+Terrain, left to right: walls, ground (its top height), holes, blocks in the air, ceilings, with their x range.
+Every player (P1..P8): position, facing, standing / standing on another player's head / in the air going
+up / falling / moving / inside the door.
+Objects as they look, with the area they are drawn in: door (open or closed), key (who carries it),
+switch (up or pressed down), bridge, platforms (top surface, a sign with a number drawn on it), boxes,
+walls, and whether they are moving.
+Coordinates are world units: x grows to the right, y grows DOWNWARD; "x a..b, y c..d" is the area a thing
+takes up (for a player: its 32 x 46 body, feet at d)."""
 
 
 @mcp.tool(name="state", description=STATE_DOC)
@@ -50,17 +54,20 @@ Buttons: left, right, up (enter a door), down, jump.
 Return DONE to end the run (that frame's buttons are not pressed).
 
 Inside tick you can read (updated every frame, before tick is called; only what the screen shows):
-  P[i]   player i: x, y (left edge, feet), cx (centre x), top (= y - 46), vx, vy, face ("left"/"right"),
+  P[i]   player i: x (middle of the body), y (feet), left, right (= x -/+ 16), top (= y - 46), vx, vy, face ("left"/"right"),
          in_air, on_head_of (the player it stands on, or nil), state ("default", "clear" = inside the door, "dead")
   N      number of players
-  A      objects on the screen: {kind, x, y, moving, ...}; kind is how it looks: "door" (open = true/false),
-         "key", "switch" (pressed), "box" (label = number drawn on it, w, h), "platform" (label), "wall",
-         "bridge block"; moving like "still", "moving up", "moving left and moving down"
+  A      objects on the screen: {kind, x0, y0, x1, y1, moving, ...}; x0..x1, y0..y1 = the area it is drawn
+         in on the screen. kind is how it looks: "door" (open = true/false), "key" (carried_by = player
+         number), "switch" (pressed), "bridge", "platform" (top = its top surface y, label = the number on
+         its sign, label_hidden_by = players covering that number), "box" (label = the number on it,
+         label_hidden_by), "wall", "pillar"; moving like "still", "moving up", "getting longer to the left".
+         (things not measured yet give x, y instead of x0..y1)
   find(kind) first object of that kind on the screen, all(kind) every one. Objects leave A when they
          leave the screen: find returns nil then, so check before using it (local w = find("wall"); if w then ...)
   solid(col, row) terrain at map chip col,row: true/false on the screen, nil off the screen
   col_of(x), row_of(y), CHIP (chip size); VIEW_X, VIEW_Y, VIEW_W, VIEW_H the screen area
-  toward(i, x [, tol]) "left"/"right"/nil to walk player i to x
+  toward(i, x [, tol]) "left"/"right"/nil to walk player i until the middle of its body is at x
   T, FRAME;  log(...) lines come back in the result
 Your Lua state (local variables, upvalues) lives for this one run only.
 
