@@ -1,67 +1,70 @@
 # pikopark-mcp
 
-PICO PARK(Steam, 무료판 app 1509960)를 LLM 에이전트가 플레이하게 하는 실험.
+LLM 에이전트가 PICO PARK(Steam 무료판, app 1509960)를 플레이하게 하는 실험 프로젝트다. Claude Code 에이전트 8개가 고양이를 한 마리씩 맡아, 서로 말을 주고받으며 협동해서 스테이지를 깬다.
 
-- 최종 목표: 에이전트들끼리 협동 플레이하는 **영상** 만들기
-- 1차 목표: **에이전트 하나가 8마리를 모두 조종해 모든 스테이지 클리어**
-- 진행 상황(2026-11-28): WORLD 1의 1-1, 1-2, 1-3 클리어. 1-4 진행 중
+## 현재 상태 (2026-12-01)
 
-## 구조
+| 월드 | 상태 |
+|---|---|
+| 1 HELLO PICO PARK | 화면 텍스트를 스크린샷과 대조해 검증했다. 에이전트 8개가 1-1부터 1-4까지 이어서 클리어했다(아래 실행 기록) |
+| 2 GO TOGETHER | 장치(밧줄, 낙하 블록, 전기선)를 측정해 텍스트에 반영했다. 스테이지 전체 대조와 에이전트 플레이는 아직 하지 않았다 |
+| 3~12 | 분석하지 않았다. 처음 보는 물체는 텍스트에 "object"와 위치로만 나오고, 지형과 동작이 실제와 다를 수 있다 |
+
+에이전트에게 주는 화면 텍스트가 정확한지는 월드 1에서만 확인했다. 다른 월드에서 에이전트를 돌리면 틀린 텍스트를 보고 판단하게 될 수 있다.
+
+## 구성
 
 ```
 native/proxy/   게임 폴더에 넣는 dinput8.dll 프록시 (C++, VS2022)
-pikopark/       에이전트 쪽 Python 패키지 (MCP 서버)
-agent/          플레이 에이전트 실행 하네스와 시스템 프롬프트
-tools/          개발·조사용 스크립트
+pikopark/       Python 패키지: 게임 연결, 화면 텍스트, MCP 서버, 협동 코디네이터
+agent/          에이전트 실행 하네스와 시스템 프롬프트, 실행 기록(logs/)
+tools/          게임 실행, 메뉴 이동, 조사, 영상 제작 스크립트
 re/scripts/     Ghidra 헤드리스 스크립트
-docs/notes.md   메모리 구조와 조사 기록
+docs/           설계(multiagent.md)와 조사 기록(notes.md)
 ```
 
-### dinput8.dll 프록시 (`native/proxy`)
+### 게임 연결: dinput8.dll 프록시
 
-게임이 시작할 때 자기 폴더의 `dinput8.dll`을 읽는 점을 이용한다. 다른 프로세스에 코드를 주입하지 않는다.
+게임은 시작할 때 자기 폴더의 `dinput8.dll`을 읽어 들인다. 프록시를 이 이름으로 게임 폴더에 두면 게임이 직접 읽어 들이므로, 다른 프로세스에 코드를 주입할 필요가 없다.
 
-- **프레임 게이트**: 메시지 루프(`PeekMessageA`)에서 게임을 세우고, N프레임만 진행시킨다. 멈춘 동안 게임 시계(`QueryPerformanceCounter`)는 흐르지 않고, 진행 모드에서는 화면 한 장마다 정확히 1/60초씩 간다. 그래서 프레임 단위로 결정적이다.
-- **녹화와 스크린샷**: 스왑체인 `Present`에서 백버퍼를 읽어 ffmpeg로 인코딩한다. 진행된 프레임만 기록되므로 멈춘 시간은 영상에 남지 않는다.
-- **가짜 Steam Input**: `SteamInput001` 인터페이스를 가짜로 바꿔 컨트롤러 N개(최대 16)를 흉내 낸다. 8인 로컬 플레이가 실기기 없이 된다.
-- **키보드 주입**: DirectInput 키보드 상태에 키를 섞는다(창이 뒤에 있어도 됨).
-- **상태 읽기**: RTTI로 클래스를 판별하고, 전역 `SeqManager`에서 현재 스테이지의 액터 목록을 따라가 JSON으로 돌려준다.
-- **제어 통로**: `\\.\pipe\pikoagent`, 한 줄 명령 / 한 줄 응답. 여러 클라이언트 동시 접속 가능(관찰자는 읽기 명령만 쓸 것).
+- **프레임 게이트**: 게임을 멈춰 두고 요청한 프레임 수만큼만 진행한다. 멈춘 동안에는 게임 시계도 멈추므로, 같은 입력을 주면 같은 결과가 나온다.
+- **녹화와 스크린샷**: 화면을 내보내는 `Present` 호출에서 화면을 읽어 ffmpeg로 인코딩한다. 진행한 프레임만 기록하므로 에이전트가 생각하는 시간은 영상에 기록되지 않는다.
+- **가짜 컨트롤러**: Steam Input을 흉내 내서 컨트롤러 8개를 만든다. 실제 기기 없이 8인 로컬 플레이를 할 수 있다.
+- **상태 읽기**: 클래스 정보(RTTI)로 물체를 구별하고, 현재 스테이지의 물체 목록을 JSON으로 돌려준다.
+- **제어 통로**: 이름 있는 파이프 `\\.\pipe\pikoagent`로 한 줄 명령을 받고 한 줄로 답한다(`pause`, `step N`, `padbits`, `actors`, `shot`, `rec`, `read`, `write` 등).
 
-주요 명령: `pause`, `run`, `step N`, `padbits m0 m1 ...`, `pads N`, `actors`, `shot path.bmp`, `rec fps ffmpeg | out.mp4`, `recstop`, `keys dik...`, 조사용 `vtables`, `census`, `read`, `findptr`, `write`.
+### 화면 텍스트
 
-### MCP 서버 (`pikopark`)
+에이전트는 스크린샷 대신 글로 된 화면 설명을 받는다(`pikopark/screen.py`). 원칙은 **화면에 보이는 것만, 보이는 그대로** 전하는 것이다.
 
-| 도구 | 하는 일 |
+- 지형과 물체는 카메라에 보이는 범위만 준다. 화면 끝에서 잘린 것은 보이는 부분만 주고, 화면 밖으로 이어진다고 적는다.
+- 물체는 생김새로 부른다(door, key, switch, box, platform, bridge, pillar, white block, zigzag line). 그려진 숫자는 숫자 그대로 주고, 그 숫자가 무엇을 뜻하는지는 설명하지 않는다. 고양이에 가려진 숫자는 가려졌다고만 적는다.
+- 그려지지 않는 것(접혀서 바닥 속에 있는 다리, 문에 들어간 열쇠, 장치를 잇는 보이지 않는 물체)은 주지 않는다.
+
+지형과 물체 배치는 게임에 들어 있는 Lua 스테이지 스크립트를 실행해서 얻는다(`pikopark/stages.py`). 물체의 실제 위치, 그려지는 크기, 화면에 표시되는 숫자는 게임 메모리에서 읽는다.
+
+### 협동 플레이
+
+`agent/run_coop.py`는 에이전트 8개를 띄우고, `pikopark/coop.py`의 코디네이터가 게임을 진행한다. 자세한 설계는 `docs/multiagent.md`에 있다.
+
+- 에이전트는 MCP 도구 `run_ticks`로 Lua 프로그램을 낸다. 프로그램의 `tick(t)` 함수가 매 프레임 자기 고양이의 버튼을 정한다.
+- 게임은 8개 프로그램이 모두 제출됐을 때만 진행한다. 프로그램 하나는 60~300프레임 동안 실행되고, 끝나면 그 에이전트가 다음 프로그램을 낼 때까지 게임이 기다린다.
+- 프로그램 안에서 `say("...")`로 말하면 모든 에이전트가 다음 결과에서 그 말을 받는다. `retry(true)`는 재시작 찬성이고, 5표가 모이면 스테이지를 다시 시작한다.
+- 프로그램이 끝나면 에이전트는 그동안의 사건, 고양이들의 이동 경로, 다른 고양이가 한 말, 지금 화면 텍스트를 받는다.
+- 스테이지를 깨면 메뉴에서 다음 스테이지를 골라 시작하고, 같은 세션으로 계속한다.
+
+## 설치
+
+필요한 것: Windows, Steam판 PICO PARK, Visual Studio 2022(C++, Build Tools도 된다), Python 3.12, Claude Code CLI, ffmpeg. 조사용으로 Ghidra 12와 JDK 25가 필요하다.
+
+PC마다 경로가 다르므로 경로는 코드에 고정하지 않는다. 명령은 저장소 루트에서 실행한다.
+
+| 대상 | 찾는 방법 |
 |---|---|
-| `state` | 화면에 보이는 것을 글로: 지형(벽, 바닥, 구멍, 높이), 플레이어 상태, 화면 안 물체(그려진 범위와 상태) |
-| `run_ticks` | 매 프레임 8명의 버튼을 정하는 Lua `tick(t)` 실행. 실행 중에만 게임이 흐른다 |
-| `look` | 스크린샷 |
-| `retry` | 일시정지 메뉴 → RETRY |
-| `next_stage` | 클리어 후 다음 스테이지 시작 |
-
-정보 원칙(`pikopark/screen.py`): **화면에 보이는 것만, 보이는 그대로** 전한다.
-
-- 지형과 물체는 카메라 시야 안만 준다. 시야 밖 지형 조회는 `nil`.
-- 물체는 생김새로 부른다(door, key, switch, box, platform, wall, bridge). 그려진 숫자는 화면에 그려진 값 그대로, 숫자로만 준다("6"이 그려진 표지판). 고양이에게 가려지면 가려졌다고 한다. 뜻은 에이전트가 알아낸다.
-- 화면 끝에 걸친 지형과 물체는 화면 안 부분만 주고 "화면 밖으로 이어짐"을 붙인다. 접혀서 바닥 속에 있는 다리처럼 그려지지 않는 것은 주지 않는다.
-- 스테이지 고유 장치는 `pikopark/stagefx/<스테이지>.py`에 같은 원칙으로 묘사한다.
-
-스테이지 지형과 배치는 게임에 들어 있는 Lua 스테이지 스크립트를 실제로 실행해서 얻는다(`pikopark/stages.py`).
-
-## 설치와 실행
-
-필요한 것: Windows, Steam판 PICO PARK, Visual Studio 2022(C++, Build Tools도 됨), Python 3.12, (조사용) Ghidra 12 + JDK 25
-
-경로는 PC마다 다르므로 고정하지 않는다. 명령은 저장소 루트에서 실행한다.
-
-| 무엇 | 찾는 방법 |
-|---|---|
-| 게임 폴더 | `PIKOPARK_GAME_DIR` 환경 변수, 없으면 Steam `libraryfolders.vdf`의 라이브러리 중 `appmanifest_1509960.acf`가 있는 곳 (`tools\gamedir.ps1`) |
-| 작업 폴더 | 스크립트 위치 기준 상대 경로 |
-| vcvars64.bat | `VCVARS64` 환경 변수, 없으면 vswhere로 찾음 |
-| Ghidra | `GHIDRA_INSTALL_DIR` 환경 변수, 없으면 `C:\Tools\ghidra_*` 중 최신 |
-| Claude Code | `~\.local\bin\claude.exe`, 없으면 PATH의 `claude` |
+| 게임 폴더 | `PIKOPARK_GAME_DIR` 환경 변수. 없으면 Steam 라이브러리(`libraryfolders.vdf`) 중 `appmanifest_1509960.acf`가 있는 곳 (`tools\gamedir.ps1`) |
+| vcvars64.bat | `VCVARS64` 환경 변수. 없으면 vswhere로 찾는다 |
+| Ghidra | `GHIDRA_INSTALL_DIR` 환경 변수. 없으면 `C:\Tools\ghidra_*` 중 최신 |
+| Claude Code | `~\.local\bin\claude.exe`. 없으면 PATH의 `claude` |
 
 ```powershell
 # 1. 프록시 빌드
@@ -71,29 +74,127 @@ native\proxy\build.bat
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 3. ffmpeg: bin\ffmpeg.exe 에 둔다 (녹화용)
+# 3. ffmpeg를 bin\ffmpeg.exe에 둔다 (녹화와 영상 제작에 쓴다)
 
-# 4. 게임에서 스테이지 스크립트 추출 (re/lua 생성; 게임 업데이트 후에도 다시)
+# 4. 게임 exe에서 스테이지 스크립트를 추출한다 (re\lua가 생긴다. 게임이 업데이트되면 다시 한다)
 New-Item -ItemType Directory -Force re\bin | Out-Null
 Copy-Item (Join-Path (tools\gamedir.ps1) pico_park.exe) re\bin\
 .\.venv\Scripts\python.exe tools\extract_lua.py
 
-# 5. 게임 폴더에 pikoagent.ini ([hooks] pads=8) 를 두고, DLL 복사 후 실행
+# 5. 에이전트 전용 Claude Code 설정 폴더에 로그인한다 (PC마다 한 번)
+powershell -NoExit -File tools\agent_login.ps1
+```
+
+에이전트는 `%LOCALAPPDATA%\pikopark-agent\claude-config`의 전용 로그인을 쓴다. 사용자의 Claude Code 설정, CLAUDE.md, 메모리는 에이전트에게 전달되지 않는다.
+
+## 실행
+
+### 게임 띄우기
+
+```powershell
+# 프록시 DLL을 게임 폴더에 복사하고 게임을 실행한다 (exe를 직접 실행한다)
 tools\restart_game.ps1
 
-# 6. 8인 게임으로 원하는 스테이지까지 (월드, 스테이지)
-python tools\goto_stage.py 8 1 1
+# 8인 게임을 시작해 원하는 스테이지로 간다 (인원, 월드, 스테이지)
+.\.venv\Scripts\python.exe tools\goto_stage.py 8 1 1
+```
 
-# 7. 에이전트 전용 Claude Code 설정 폴더에 로그인 (PC마다 한 번, 브라우저 승인 후 코드 붙여넣기)
-powershell -NoExit -File tools\agent_login.ps1
+**게임을 Steam 경유(`steam://rungameid`)로 띄우면 안 된다.** Steam 오버레이가 프록시와 같은 `Present` 함수를 가로채서 서로 호출을 되풀이하다가 게임이 꺼진다. `tools\restart_game.ps1`은 `SteamAppId` 환경 변수를 넣고 exe를 직접 실행한다.
 
-# 8. 에이전트 실행
+뒤쪽 스테이지를 아직 플레이할 수 없으면 `tools\save_unlock.py`로 세이브 파일을 고쳐 모든 월드를 플레이할 수 있게 한다. 게임을 끈 상태에서 실행해야 하고, 원래 세이브는 `re\save\`에 백업된다(`--restore`로 되돌린다).
+
+### 에이전트 8개의 협동 플레이
+
+```powershell
+# 1-1부터 시작해 4스테이지를 깨면 멈춘다. 모델은 페이블, 오퍼스, 소넷, 하이쿠 2개씩 무작위 배정
+tools\coop_start.ps1 --mix fable:2,opus:2,sonnet:2,haiku:2 --until-clears 4 --time-limit 60
+
+# 도중에 멈추기 (진행 중인 턴은 최대 3분 기다린다)
+tools\coop_stop.ps1
+```
+
+- `coop_start.ps1`은 실행을 별도 프로세스로 띄운다. 콘솔 출력은 `agent\logs\coop-console.log`에 기록되고, 실행 폴더 경로는 `agent\logs\coop-latest.txt`에 적힌다.
+- 주요 옵션(`agent\run_coop.py`):
+
+| 옵션 | 뜻 |
+|---|---|
+| `--mix fable:2,opus:2,...` | 모델별 인원. 8마리에 무작위로 배정한다 |
+| `--models m1,...,m8` | 고양이별 모델을 직접 지정한다 |
+| `--until-clears N` | N스테이지를 깨면 멈춘다 |
+| `--time-limit MIN` | 게임 시간 상한(분). 에이전트가 생각하는 시간은 포함하지 않는다 |
+| `--continue RUN_DIR --note "..."` | 이전 실행의 에이전트 세션을 이어서 진행한다 |
+| `--no-record` | 녹화하지 않는다 |
+
+진행 상황은 오버레이로 볼 수 있다. 게임 창 위에 게임 시간과 고양이별 모델, 상태, 마지막 발언을 띄우며, 게임 창이 맨 앞에 있을 때만 보인다.
+
+```powershell
+.\.venv\Scripts\pythonw.exe tools\coop_overlay.py
+```
+
+### 에이전트 하나로 플레이
+
+에이전트 하나가 8마리를 모두 조종한다(MCP 도구 `state`, `run_ticks`, `look`, `retry`, `next_stage`).
+
+```powershell
 .\.venv\Scripts\python.exe agent\run_agent.py "1-1을 클리어해줘" --model opus
 ```
 
+## 영상 만들기
+
+협동 실행은 기본으로 녹화되어 실행 폴더의 `video.mp4`로 남는다. 게임이 진행된 프레임만 기록되므로, 에이전트가 생각한 시간은 영상에 기록되지 않는다.
+
+`tools\coop_video.py`는 녹화에 말풍선(고양이 색)과 고양이별 모델 이름을 입힌다.
+
+```powershell
+# 실행 전체
+.\.venv\Scripts\python.exe tools\coop_video.py agent\logs\coop-20261130-142339 --out world1.mp4
+
+# 구간만 (video.mp4 기준 초). 스테이지별 구간은 아래 "실행 기록 확인"의 방법으로 구한다
+.\.venv\Scripts\python.exe tools\coop_video.py agent\logs\coop-20261130-142339 --start 323.8 --end 736 --out 1-4.mp4
+```
+
+말풍선은 말한 고양이 머리 위에 뜨고, 고양이가 움직이면 천천히 따라간다. 고양이가 순간이동처럼 멀리 옮겨 가면 말풍선은 따라가지 않고 원래 위치에 머문다. 영상 파일은 저장소에 올리지 않는다.
+
+## 실행 기록 확인
+
+실행마다 `agent\logs\coop-<시각>\` 폴더가 생긴다. 저장소에는 월드 1을 이어서 클리어한 실행 `coop-20261130-142339`가 들어 있다(영상 제외).
+
+| 파일 | 내용 |
+|---|---|
+| `config.json` | 고양이별 모델, 시드, 옵션, 시작 프레임, 녹화 시작 프레임, 세션 ID |
+| `summary.json` | 끝난 이유, 클리어 수, 게임 시간과 실제 시간, 에이전트별 턴 수와 비용 |
+| `timeline.txt` | 프로그램 제출, 결과, 발언, 사건을 시간순으로 적은 읽기용 기록 |
+| `chat.txt`, `chat.srt` | 발언만 모은 것. `.srt`는 `video.mp4`와 시간이 맞는 자막이다 |
+| `events.jsonl` | `timeline.txt`와 같은 내용의 기계용 기록 |
+| `frames.jsonl` | 매 프레임의 버튼 입력, 카메라, 고양이 위치 |
+| `agents\P1.txt` ~ `P8.txt` | 에이전트별 턴: 받은 메시지, 에이전트가 쓴 글, 낸 프로그램, 받은 결과 |
+| `agents\P1.jsonl` ~ `P8.jsonl` | Claude Code의 원본 stream-json 출력 |
+
+스테이지 경계는 `events.jsonl`의 `stage` 기록과 "stage cleared" 사건에서 찾는다. 그 프레임 번호를 영상 시각으로 바꾸려면 `(프레임 - rec_frame0) / 60`초로 계산한다(`rec_frame0`은 `config.json`에 있다).
+
+```powershell
+# 발언만 보기
+Get-Content agent\logs\coop-20261130-142339\chat.txt -Encoding UTF8
+
+# 비용과 결과 요약
+Get-Content agent\logs\coop-20261130-142339\summary.json -Encoding UTF8
+```
+
+월드 1 클리어 실행의 요약: 게임 시간 11분, 실제 시간 123분, 비용 $90.9, 재시작 투표 0회. 1-4에서 시간이 가장 오래 걸렸다(게임 시간 6.9분, 실제 시간 83분).
+
+## 조사 도구
+
+새 월드를 텍스트로 옮길 때 쓰는 도구들이다. 결과는 `scratch\`에 저장되며 저장소에는 올리지 않는다.
+
+| 도구 | 하는 일 |
+|---|---|
+| `tools\census_stage.py 2-1 2-2 ...` | 스테이지를 열어 실제 물체 목록, 스크린샷, 화면 텍스트, 스크립트와의 대조를 저장한다 |
+| `tools\stage_survey.py W S` | 고양이를 옮겨 가며 스테이지 끝까지 화면을 넘기고, 화면마다 스크린샷과 텍스트를 함께 담은 HTML 보고서를 만든다 |
+| `tools\survey_world.py W` | 한 월드의 조사 보고서를 한 장으로 묶는다 |
+| `tools\autoplay.py 1 S` | 스크립트로 8마리를 조종해 1-2~1-4를 깨면서, 진행 중 화면과 텍스트를 저장한다 |
+
 ## 주의
 
-- **게임을 Steam 경유로 띄우지 말 것.** Steam 오버레이가 같은 `Present`를 후킹해 서로 재귀 호출하다 게임이 꺼진다. `tools/restart_game.ps1`은 exe를 직접 실행한다(`SteamAppId` 환경 변수).
-- 메모리 오프셋은 빌드 26070852 기준이다. 게임이 업데이트되면 `docs/notes.md`의 값을 다시 확인해야 한다.
-- `re/`의 게임 파생물(exe 사본, 추출 스크립트, Ghidra 프로젝트, 디컴파일 결과)은 저장소에 넣지 않는다.
-- 에이전트는 `%LOCALAPPDATA%\pikopark-agent\claude-config`의 전용 로그인을 쓴다. 사용자 설정, CLAUDE.md, 메모리는 섞이지 않는다.
+- 메모리 오프셋은 Steam 빌드 26070852 기준이다. 게임이 업데이트되면 `docs/notes.md`의 값을 다시 확인해야 한다.
+- 게임에서 나온 파일(exe 사본, 추출한 Lua 스크립트, Ghidra 프로젝트, 세이브 백업)은 저장소에 넣지 않는다(`re/`는 `.gitignore`에 있다).
+- 에이전트 실행은 실제 모델 호출 비용이 든다. 월드 1 네 스테이지를 깨는 데 약 $91이 들었다.
