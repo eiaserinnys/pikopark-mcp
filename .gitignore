@@ -23,3 +23,11 @@ agent/logs/coop-latest.txt
 agent/logs/coop-console.log
 agent/logs/overlay-*.txt
 agent/work/
+# earlier runs kept only on the PC that made them
+agent/logs/coop-20261128-131503/
+agent/logs/coop-20261128-161639/
+agent/logs/coop-20261128-175237/
+agent/logs/coop-20261128-182116/
+agent/logs/coop-20261128-184953/
+agent/logs/coop-20261130-132256/
+agent/logs/coop-20261130-141451/
