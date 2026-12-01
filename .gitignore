@@ -16,5 +16,10 @@ re/save/
 
 # local runs
 scratch/
-agent/logs/
+# run logs are kept (text); videos and per-machine files are not
+agent/logs/**/*.mp4
+agent/logs/**/STOP
+agent/logs/coop-latest.txt
+agent/logs/coop-console.log
+agent/logs/overlay-*.txt
 agent/work/

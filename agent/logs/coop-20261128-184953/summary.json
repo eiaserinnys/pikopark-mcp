@@ -1,0 +1,59 @@
+{
+ "stop_reason": "1 stage(s) cleared",
+ "clears": 1,
+ "game_frames": 30167,
+ "game_minutes": 8.38,
+ "wall_minutes": 68.8,
+ "said": 665,
+ "agents": {
+  "P1": {
+   "model": "opus",
+   "turns": 2,
+   "programs": 141,
+   "cost_usd": 9.4841
+  },
+  "P2": {
+   "model": "sonnet",
+   "turns": 19,
+   "programs": 108,
+   "cost_usd": 11.3162
+  },
+  "P3": {
+   "model": "sonnet",
+   "turns": 36,
+   "programs": 135,
+   "cost_usd": 49.0151
+  },
+  "P4": {
+   "model": "opus",
+   "turns": 1,
+   "programs": 120,
+   "cost_usd": 6.006
+  },
+  "P5": {
+   "model": "sonnet",
+   "turns": 16,
+   "programs": 105,
+   "cost_usd": 14.3355
+  },
+  "P6": {
+   "model": "haiku",
+   "turns": 6,
+   "programs": 126,
+   "cost_usd": 3.235
+  },
+  "P7": {
+   "model": "haiku",
+   "turns": 3,
+   "programs": 155,
+   "cost_usd": 1.3859
+  },
+  "P8": {
+   "model": "haiku",
+   "turns": 4,
+   "programs": 139,
+   "cost_usd": 2.6796
+  }
+ },
+ "cost_usd": 97.4574
+}

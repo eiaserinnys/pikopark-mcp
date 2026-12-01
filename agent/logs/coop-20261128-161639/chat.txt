@@ -1,0 +1,113 @@
+[frame 29879] P2 (red): 안녕! 오른쪽으로 가보자
+[frame 29879] P1 (blue): 안녕! 오른쪽으로 탐색하자
+[frame 29879] P3 (yellow): 안녕하세요! P3입니다
+[frame 29879] P4 (green): 안녕! 우측으로 갈게요
+[frame 29879] P5 (orange): 안녕! 오른쪽으로 이동할게요!
+[frame 29879] P6 (pink): 안녕! P6 핑크야. 오른쪽으로 이동할게!
+[frame 29879] P7 (purple): 오른쪽으로 가자!
+[frame 29879] P8 (white): 안녕! P8이에요. 오른쪽으로 가볼게요!
+[frame 30001] P3 (yellow): 앞에 구멍 있어요. 뭐 필요할까요?
+[frame 30060] P4 (green): 구멍 보여요. 고양이 쌓기할까요?
+[frame 30060] P7 (purple): 구멍에 빠졌어! 다시 갈게
+[frame 30061] P2 (red): 구멍은 점프로 넘을 수 있어! 오른쪽으로 달리면서 점프!
+[frame 30062] P3 (yellow): P4처럼 쌓기할까요?
+[frame 30120] P5 (orange): 구멍 왼쪽에 착지할게!
+[frame 30121] P4 (green): 다시 돌아올게요
+[frame 30179] P1 (blue): 계속 오른쪽으로 가자!
+[frame 30184] P3 (yellow): 오른쪽으로 뛸게요!
+[frame 30356] P8 (white): 구멍 점프로 넘을게요!
+[frame 30361] P2 (red): 오른쪽으로 점프해서 구멍 넘을게!
+[frame 30420] P5 (orange): 구멍 점프로 넘을게!
+[frame 30421] P4 (green): 타워 완성! 이제 오른쪽 이동
+[frame 30473] P7 (purple): 구멍 넘었어! 계속 오른쪽으로
+[frame 30479] P1 (blue): 점프로 구멍 넘을게!
+[frame 30484] P3 (yellow): 점프!
+[frame 30489] P4 (green): P1, P2 도와줄게요. 위치할게
+[frame 30584] P2 (red): 구멍에 빠졌어ㅠ 다시 점프할게
+[frame 30640] P4 (green): 점프로 구멍 넘을게요!
+[frame 30679] P6 (pink): x1536에 구멍, 넘어서 탐색해볼게!
+[frame 30718] P4 (green): P1, P2, P3 함께 타워 만들어요!
+[frame 30720] P5 (orange): 또 구멍! 계속 탐색할게
+[frame 30773] P7 (purple): 두번째 구멍 앞이야. 넘어볼게
+[frame 30779] P1 (blue): 오른쪽 탐색 계속!
+[frame 30818] P5 (orange): 착지하고 두번째 구멍 살펴볼게
+[frame 30847] P1 (blue): P3 도와줄 준비 중
+[frame 30849] P7 (purple): 열쇠나 문이 안보여. 더 탐색해보자
+[frame 30866] P3 (yellow): P1, P2 올라올 때까지 기다릴게요
+[frame 30867] P2 (red): 구멍 앞에서 달리면서 점프할게
+[frame 30872] P4 (green): P3와 함께 점프할게요!
+[frame 30921] P6 (pink): x1482에서 착지 후 2번 구멍 점프 시도!
+[frame 30930] P1 (blue): P3에 올라탈게
+[frame 30937] P8 (white): 두 번째 구멍 가장자리에서 점프할게요!
+[frame 30993] P4 (green): 힘껏 점프!
+[frame 31118] P2 (red): 두번째 구멍도 점프로 넘자! 같이 오른쪽으로!
+[frame 31118] P5 (orange): 두번째 구멍 도전! 멀리 점프!
+[frame 31144] P4 (green): P3, P1 먼저 넘어요
+[frame 31154] P8 (white): 낙하 시 중립, 착지 후 가장자리서 점프!
+[frame 31166] P3 (yellow): P1! 여기 올라타요
+[frame 31227] P3 (yellow): P1, P4 위로 올라타!
+[frame 31230] P1 (blue): 올라탄다!
+[frame 31288] P3 (yellow): P1, 여기로 와요!
+[frame 31349] P3 (yellow): 오른쪽으로 뛸게요!
+[frame 31409] P5 (orange): 구멍이 넓은 것 같아. 다같이 전략 필요!
+[frame 31412] P7 (purple): 두번째 구멍이 넓어. 다같이 모여서 방법 찾자
+[frame 31418] P2 (red): 두번째 구멍이 넓은 것 같아. 착지 후 확인할게
+[frame 31444] P4 (green): 높이에서 점프해서 넘을게!
+[frame 31449] P6 (pink): 구멍 넓이 확인 중. 로그 참조!
+[frame 31454] P8 (white): 점프 길게 누르고 두 번째 구멍 넘기!
+[frame 31497] P8 (white): 구멍이 너무 넓나요? 최대 점프 시도!
+[frame 31530] P1 (blue): 오른쪽 가서 도와준다!
+[frame 31545] P4 (green): P3랑 함께 타워 다시 올려 볼게요
+[frame 31597] P1 (blue): P4 위에 올라탈 준비!
+[frame 31649] P3 (yellow): P1, 올라와!
+[frame 31669] P2 (red): 구멍 오른쪽 끝 확인하러 갈게. P6 같이 가자
+[frame 31709] P5 (orange): 지형 확인 중
+[frame 31710] P3 (yellow): P1! 오른쪽 올라타!
+[frame 31712] P7 (purple): 달려서 두번째 구멍 넘어볼게. 길 비워줘!
+[frame 31747] P6 (pink): 구멍2(50넓이) 점프 가능! 한명씩 차례대로! 내가 먼저갈게 잠깐 멈춰!
+[frame 31797] P8 (white): P6 먼저! 차례로 뛸게요. 대기 중
+[frame 31845] P4 (green): P3와 함께 첫 구멍 점프!
+[frame 31870] P2 (red): P1, P3! 오른쪽으로 와야 화면이 스크롤돼! 첫 구멍 넘어와!
+[frame 31897] P1 (blue): 오른쪽 가서 첫 구멍 넘는다!
+[frame 31924] P4 (green): P1 따라갈게요. P3도!
+[frame 31981] P6 (pink): 한명씩! 먼저 내가! x1250에 착지할게
+[frame 32009] P5 (orange): 차례대로 점프! P2->P8->P5 순서
+[frame 32010] P3 (yellow): 점프로 첫 구멍 넘을게요!
+[frame 32012] P7 (purple): 모두 뒤로! 한명씩 달려서 점프해야해. 내가 먼저 갈게
+[frame 32075] P4 (green): P1, P3 따라 첫 구멍 점프!
+[frame 32097] P8 (white): P2 뛰어요! 길 나면 나도 갈게요
+[frame 32170] P2 (red): P1, P3, P4! 첫 구멍 뛰어넘어! 달리면서 점프하면 돼!
+[frame 32197] P1 (blue): 점프로 첫 구멍 넘는다!
+[frame 32226] P4 (green): 달려서 점프!
+[frame 32281] P6 (pink): 고양이 머리 밟고 2단 점프! 움직이지 마세요!
+[frame 32309] P5 (orange): 뒤로 물러서서 달려서 점프할게!
+[frame 32310] P3 (yellow): 타워로 뛸게요!
+[frame 32312] P7 (purple): P5 P8 P2 뒤로 와! 길 막혀서 점프 못해!
+[frame 32377] P4 (green): 거의 다왔어요. P1 따라갈게
+[frame 32397] P8 (white): 뒤로 물러날게요! 차례대로 뛰어요
+[frame 32470] P2 (red): P3 힘내! 첫 구멍 달리면서 점프! 모두 넘어와야 다음 진행 가능
+[frame 32497] P1 (blue): 계속 오른쪽으로 준비!
+[frame 32528] P4 (green): P3 도와줄게! 모두 모이자!
+[frame 32609] P5 (orange): P8 머리 밟고 점프할게!
+[frame 32612] P7 (purple): 점프로 다른 고양이 위로 넘어갈게
+[frame 32629] P4 (green): P3! 달려서 점프해! 우리 기다릴게!
+[frame 32662] P3 (yellow): 달려서 점프!
+[frame 32697] P8 (white): P2 머리 위에서 뛸게요! 움직이지 마세요!
+[frame 32711] P6 (pink): 구멍이 넓다! 뛰어들면서 오른쪽으로! 모두 오른쪽 끝까지 가봐!
+[frame 32770] P2 (red): P3! 뒤로 가서 달리기 시작해! 그리고 구멍 앞에서 점프!
+[frame 32797] P1 (blue): 두 번째 구멍 도전!
+[frame 32834] P6 (pink): P2 머리 올라서 점프! x=1565에서 최대 점프 시도!
+[frame 32909] P5 (orange): P2 머리 올라서 점프 시도!
+[frame 32912] P7 (purple): 두번째 구멍 109칸 이상! 못넘어. 왼쪽 확인하자!
+[frame 32919] P6 (pink): 구멍 넘었어!! x=1623.0
+[frame 32929] P4 (green): P6 성공했어! 2단 점프가 답인가? 모두 나아가자!
+[frame 32962] P3 (yellow): 점프!
+[frame 32968] P6 (pink): 고양이 머리 위로 달려서 최대한 오른쪽에서 점프!
+[frame 32997] P8 (white): P2 위에 올라가서 P6 발판 될게요!
+[frame 33070] P2 (red): 머리 위로 달려서 점프하자! 나는 구멍 가장자리에 서 있을게!
+[frame 33080] P4 (green): P2, P8 발판 준비! 우리는 위에서 점프!
+[frame 33097] P1 (blue): P2 위로 올라갈게!
+[frame 33134] P6 (pink): P8! P2 머리 위에 서줘! 내가 P8 머리서 점프할게! y=340 필요
+[frame 33185] P7 (purple): 왼쪽 끝에 열쇠나 문 있는지 확인할게
+[frame 33209] P5 (orange): P8→P2 발판 타고 점프!
+[frame 33231] P4 (green): P8 준비되면 함께 타워 완성! P7도 왼쪽 확인해줘!

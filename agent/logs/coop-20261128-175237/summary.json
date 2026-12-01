@@ -1,0 +1,59 @@
+{
+ "stop_reason": "stopped by the user (STOP file)",
+ "clears": 0,
+ "game_frames": 5307,
+ "game_minutes": 1.47,
+ "wall_minutes": 19.8,
+ "said": 170,
+ "agents": {
+  "P1": {
+   "model": "sonnet",
+   "turns": 4,
+   "programs": 23,
+   "cost_usd": 0.7298
+  },
+  "P2": {
+   "model": "sonnet",
+   "turns": 9,
+   "programs": 23,
+   "cost_usd": 2.1848
+  },
+  "P3": {
+   "model": "opus",
+   "turns": 1,
+   "programs": 31,
+   "cost_usd": 1.0831
+  },
+  "P4": {
+   "model": "haiku",
+   "turns": 1,
+   "programs": 38,
+   "cost_usd": 0.0355
+  },
+  "P5": {
+   "model": "haiku",
+   "turns": 3,
+   "programs": 21,
+   "cost_usd": 0.0584
+  },
+  "P6": {
+   "model": "opus",
+   "turns": 1,
+   "programs": 32,
+   "cost_usd": 1.7374
+  },
+  "P7": {
+   "model": "haiku",
+   "turns": 6,
+   "programs": 45,
+   "cost_usd": 0.1989
+  },
+  "P8": {
+   "model": "sonnet",
+   "turns": 10,
+   "programs": 39,
+   "cost_usd": 3.2758
+  }
+ },
+ "cost_usd": 9.3038
+}

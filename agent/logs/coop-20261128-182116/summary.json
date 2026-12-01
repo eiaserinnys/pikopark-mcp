@@ -1,0 +1,68 @@
+{
+ "stop_reason": "the game window was closed (WM_QUIT) at 18:33:25",
+ "clears": 0,
+ "game_frames": 5728,
+ "game_minutes": 1.59,
+ "wall_minutes": 12.4,
+ "said": 166,
+ "retry_votes": 26,
+ "agents": {
+  "P1": {
+   "model": "opus",
+   "programs": 31,
+   "think_s_median": 6.2,
+   "think_s_max": 16.9,
+   "cost_usd_finished_turns": 5.6961
+  },
+  "P2": {
+   "model": "haiku",
+   "programs": 28,
+   "think_s_median": 2.0,
+   "think_s_max": 4.5,
+   "cost_usd_finished_turns": 0.0589
+  },
+  "P3": {
+   "model": "haiku",
+   "programs": 36,
+   "think_s_median": 1.8,
+   "think_s_max": 4.7,
+   "cost_usd_finished_turns": 0.0891
+  },
+  "P4": {
+   "model": "opus",
+   "programs": 28,
+   "think_s_median": 4.0,
+   "think_s_max": 9.4,
+   "cost_usd_finished_turns": 3.6373
+  },
+  "P5": {
+   "model": "haiku",
+   "programs": 30,
+   "think_s_median": 2.2,
+   "think_s_max": 5.9,
+   "cost_usd_finished_turns": 0.1118
+  },
+  "P6": {
+   "model": "sonnet",
+   "programs": 34,
+   "think_s_median": 2.1,
+   "think_s_max": 9.3,
+   "cost_usd_finished_turns": 4.1821
+  },
+  "P7": {
+   "model": "sonnet",
+   "programs": 24,
+   "think_s_median": 1.9,
+   "think_s_max": 7.2,
+   "cost_usd_finished_turns": 1.3343
+  },
+  "P8": {
+   "model": "sonnet",
+   "programs": 25,
+   "think_s_median": 2.2,
+   "think_s_max": 7.9,
+   "cost_usd_finished_turns": 1.214
+  }
+ },
+ "note": "agent turns never ended (each agent kept calling run_ticks), so turn costs were not reported"
+}
