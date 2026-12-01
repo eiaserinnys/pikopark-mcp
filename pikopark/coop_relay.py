@@ -42,7 +42,8 @@ What you can read inside tick (updated every frame; only what the screen shows):
   A      objects on the screen: {kind, x0, y0, x1, y1, moving, ...}; x0..x1, y0..y1 = the area it is drawn
          in. kind: "door" (open), "key" (carried_by), "switch" (pressed), "bridge", "platform" (top = its
          top surface y, label = the number on its sign, label_hidden_by), "box" (label, label_hidden_by),
-         "wall", "pillar"
+         "wall", "pillar", "white block", "zigzag line", "object" (not described yet). Ropes between
+         cats (some stages) are in the screen text only (the "ropes:" line)
   find(kind), all(kind)   the first / every object of that kind on the screen
   terrain()      the terrain on the screen, left to right: {x0, x1, cut_left, cut_right,
                  parts = {{kind = "ground"/"hole"/"wall"/"block"/"ceiling", top, bottom}, ...}}

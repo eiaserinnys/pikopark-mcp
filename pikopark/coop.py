@@ -569,6 +569,20 @@ class Coordinator:
                                         "p": [[round(q.x, 1), round(q.y, 1), q.state] for q in self.cur.players]}) + "\n")
         if self.frames_run % 60 == 0:
             self.f_frames.flush()
+        # the stage restarted by itself (2-x: a cat fell through the bottom of a hole; everything stops for
+        # about 150 frames, then the players are gone for a moment and the stage starts over)
+        if self.cur.seq == "SeqStage" and not self.cur.players and self.prev is not None and self.prev.players:
+            v = self.view
+            below = [who(i + 1) for i, q in enumerate(self.prev.players)
+                     if q.state not in ("clear",) and v is not None and screen.feet(q) > v.y1]
+            self._event("the stage restarted" + (f" ({', '.join(below)} had fallen out of the bottom of the screen)"
+                                                  if below else ""))
+            self.g.release()
+            self._settle()
+            self.votes.clear()
+            self._finish_all("the stage restarted" + (f": {', '.join(below)} had fallen out of the bottom of the screen"
+                                                      if below else ""))
+            return
         if self.cur.seq == "SeqStage" and self.cur.players:
             self._watch_events()
         # whole-screen events: end all eight

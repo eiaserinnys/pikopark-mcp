@@ -61,7 +61,7 @@ Inside tick you can read (updated every frame, before tick is called; only what 
          in on the screen. kind is how it looks: "door" (open = true/false), "key" (carried_by = player
          number), "switch" (pressed), "bridge", "platform" (top = its top surface y, label = the number on
          its sign, label_hidden_by = players covering that number), "box" (label = the number on it,
-         label_hidden_by), "wall", "pillar"; moving like "still", "moving up", "getting longer to the left".
+         label_hidden_by), "wall", "pillar", "white block", "zigzag line", "object" (not described yet); moving like "still", "moving up", "getting longer to the left".
          (things not measured yet give x, y instead of x0..y1)
   find(kind) first object of that kind on the screen, all(kind) every one. Objects leave A when they
          leave the screen: find returns nil then, so check before using it (local w = find("wall"); if w then ...)

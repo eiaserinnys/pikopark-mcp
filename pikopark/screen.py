@@ -27,6 +27,8 @@ LOOKS = {
     "Link": None, "Warp": None, "Rect": None, "ScrollLimitRange": None, "Watch": None, "Text": None,
     "CollisionChangePlayer": None, "CollisionActorCreatorSilent": None, "MapRect": None,
     "SwitchMediator": None,   # links several switches to one device; nothing drawn
+    "DistanceConstraint": None, "CollisionConstraintMove": None, "MapRect": None,   # rope (own section), helpers
+    "FallBox": "white block", "Thunder": "zigzag line",
 }
 
 SHOW_CLASS_NAMES = False     # surveys: name not-yet-described objects by their class ("[Thunder]")
@@ -42,6 +44,7 @@ SHAPE = {
     "LinkBlock": (0, 0, 20, 19),              # one bridge piece; pieces in a row read as one bar
     "UpDownLift": (-58, -8, 58, 8),           # 1-4: a plain board 116 x 16, top surface y-8
     "MoveWall": (-7, -190, 7, -1),            # 1-4: a thin bar 14 x 189 (measured standing still)
+    "FallBox": (-22, -45, 22, -1),            # 2-4: white square 44 x 44 with a grey outline, x middle, y bottom
 }
 LIFT_BOARD = (-90, 67, 102, 83)               # the part players stand on (top surface y+67)
 LIFT_SIGN = (-25, 6, 36, 40)                  # the white sign with the number
@@ -383,6 +386,42 @@ def _label(v: View, o: dict, digits: tuple, read):
         o["label_cut"] = True
 
 
+THUNDER_HALF = 5        # 2-2 / 2-4: the zigzag is 10 thick around its y
+
+
+def thunder_rect(v: View, a) -> tuple | None:
+    """Where a "Thunder" zigzag is drawn: from its position in its direction (script param 0: 0 up, 1 down,
+    2 left, 3 right), out of the terrain it starts in, across the open chips, to the next terrain. Measured in
+    2-2 / 2-4 (pointing right along a hole's bottom: drawn from the hole's left side to its right side, y 451..461;
+    always drawn). Other directions are assumed to work the same way (not seen yet)."""
+    st = v.stage
+    if not st:
+        return None
+    row = next((p for p in st.placed_for(len(v.snap.players) or 8)
+                if p.cls == "Thunder" and abs(p.x - a.x) < 2 and abs(p.y - a.y) < 2), None)
+    if row is None or not row.params or not isinstance(row.params[0], (int, float)):
+        return None
+    d = int(row.params[0])
+    dx, dy = {0: (0, -1), 1: (0, 1), 2: (-1, 0), 3: (1, 0)}.get(d, (0, 0))
+    if not (dx or dy):
+        return None
+    C, n = st.chip, len(v.snap.players) or 8
+    col, r = int(a.x // C), int(a.y // C)
+    solid = lambda c, rr: st.chip_at(c, rr, n) != EMPTY
+    steps = 0
+    while 0 <= col < st.width and 0 <= r < st.height and solid(col, r) and steps < 200:
+        col, r, steps = col + dx, r + dy, steps + 1          # out of the terrain it starts in
+    start = (col, r)
+    while 0 <= col < st.width and 0 <= r < st.height and not solid(col, r) and steps < 400:
+        col, r, steps = col + dx, r + dy, steps + 1
+    end = (col - dx, r - dy)
+    if dx:
+        x0, x1 = sorted((start[0], end[0]))
+        return (x0 * C, a.y - THUNDER_HALF, (x1 + 1) * C, a.y + THUNDER_HALF)
+    y0, y1 = sorted((start[1], end[1]))
+    return (a.x - THUNDER_HALF, y0 * C, a.x + THUNDER_HALF, (y1 + 1) * C)
+
+
 def screen_objects(v: View) -> list[dict]:
     """Every object drawn on the screen, as drawn: kind, the area on the screen (x0, y0, x1, y1; cut by the
     screen edges), and what the drawing shows. Sorted left to right."""
@@ -412,6 +451,11 @@ def screen_objects(v: View) -> list[dict]:
             o["x0"], o["y0"] = min(p[0][0] for p in parts), min(p[0][1] for p in parts)
             o["x1"], o["y1"] = max(p[0][2] for p in parts), max(p[0][3] for p in parts)
             o["cut"] = sorted({e for p in parts for e in p[1]}, key=["left", "right", "top", "bottom"].index)
+        elif a.cls == "Thunder" and thunder_rect(v, a):
+            c = v.clip(thunder_rect(v, a))
+            if not c:
+                continue
+            (o["x0"], o["y0"], o["x1"], o["y1"]), o["cut"] = c
         elif a.cls in SHAPE:
             shape = SHAPE["SwitchPressed"] if a.cls == "Switch" and a.on else SHAPE[a.cls]
             c = v.clip(_rect(a, shape))
@@ -485,6 +529,10 @@ def object_line(o: dict) -> str:
     else:
         where = f"at x={o['x']:.0f} y={o['y']:.0f}"
     desc = [f"{k}: {where}"]
+    if "row" in o:
+        n, wid, gap = o["row"]
+        desc = [f"{k}s: {n} in a row, x {o['x0']:.0f}..{o['x1']:.0f}, y {o['y0']:.0f}..{o['y1']:.0f} "
+                f"(each {wid:.0f} wide, {gap:.0f} apart)"]
     if k == "bridge":
         desc = [f"bridge: x {o['x0']:.0f}..{o['x1']:.0f} ({o['x1'] - o['x0']:.0f} long), top at y={o['y0']:.0f}, "
                 f"{o['y1'] - o['y0']:.0f} thick"]
@@ -640,6 +688,58 @@ def players_lines(v: View, objs: list[dict]) -> list[str]:
     return out
 
 
+def rope_lines(v: View) -> list[str]:
+    """A rope (class DistanceConstraint, 2-1 / 2-3) ties each cat to the next by number: P1-P2, P2-P3, ... It is
+    drawn as a thin line between the two cats. Measured in 2-1: a piece stretches to 140 (body middle to body
+    middle) and then pulls the other cat along. Only the pieces whose ends are on the screen are listed."""
+    if not any(a.cls == "DistanceConstraint" for a in v.snap.actors):
+        return []
+    ps = v.snap.players
+    parts = []
+    for i in range(len(ps) - 1):
+        a, b = ps[i], ps[i + 1]
+        if a.state == "clear" or b.state == "clear" or not (_active(v, a) or _active(v, b)):
+            continue
+        ax, ay, bx, by = a.x, feet(a) - PLAYER_H / 2, b.x, feet(b) - PLAYER_H / 2
+        parts.append(f"{name(i + 1)}-{name(i + 2)} {((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5:.0f} long")
+    if not parts:
+        return []
+    return ["ropes: a thin line ties each cat to the next one (" + "-".join(name(i + 1) for i in range(len(ps)))
+            + "), from body middle to body middle; now: " + ", ".join(parts)]
+
+
+def group_rows(objs: list[dict]) -> list[dict]:
+    """Rows of identical still things side by side (falling blocks over a hole): one line each row."""
+    out, row = [], []
+
+    def flush():
+        if len(row) >= 3:
+            o = dict(row[0])
+            o["x1"], o["cut"] = row[-1]["x1"], sorted(set(row[0]["cut"]) | set(row[-1]["cut"]))
+            o["row"] = (len(row), row[0]["x1"] - row[0]["x0"], row[1]["x0"] - row[0]["x1"])
+            out.append(o)
+        else:
+            out.extend(row)
+        row.clear()
+    for o in objs:
+        same = (row and o["kind"] in GROUPED and o["kind"] == row[-1]["kind"] and "x0" in o and o["moving"] == "still"
+                and row[-1]["moving"] == "still" and abs(o["y0"] - row[-1]["y0"]) < 0.5 and abs(o["y1"] - row[-1]["y1"]) < 0.5
+                and -0.5 < o["x0"] - row[-1]["x1"] < 8)
+        if same:
+            row.append(o)
+            continue
+        flush()
+        if o["kind"] in GROUPED and "x0" in o and o["moving"] == "still":
+            row.append(o)
+        else:
+            out.append(o)
+    flush()
+    return out
+
+
+GROUPED = {"white block"}
+
+
 def render(game, snap, stage, prev=None, masks=None) -> str:
     if snap.seq != "SeqStage":
         return f"Not in a stage (screen: {snap.seq}); frame {snap.frame}"
@@ -654,8 +754,9 @@ def render(game, snap, stage, prev=None, masks=None) -> str:
         out += terrain_lines(v)
     objs = screen_objects(v)
     out += players_lines(v, objs)
+    out += rope_lines(v)
     out.append("objects, left to right:" if objs else "objects: none besides the players")
-    out += [object_line(o) for o in objs]
+    out += [object_line(o) for o in group_rows(objs)]
     if stage:
         try:
             fx = importlib.import_module(f"pikopark.stagefx.{stage.name}")

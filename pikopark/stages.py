@@ -70,10 +70,27 @@ class StageDef:
             return [p for p in self.placed[players] if p.applies(players)]
         return [p for p in self.placed.get(0, []) if p.applies(players)]
 
+    def map_rects(self, players: int) -> list[tuple[int, int, int, int]]:
+        """Map edits by "MapRect" rows (col, bottom row, width, height): chips filled with terrain. Seen in
+        2-1 with 8 players: MapRect 29 9 4 5 makes x 1392..1584 ground (top y 240) where the table has a hole."""
+        out = []
+        for p in self.placed_for(players):
+            if p.cls == "MapRect" and len(p.params) >= 4:
+                c, r, w, h = (int(v) for v in p.params[:4])
+                out.append((c, r - h + 1, c + w - 1, r))
+        return out
+
     def chip_at(self, col: int, row: int, players: int = 8) -> int:
         t = self.table_for(players)
         if t is None or not (0 <= col < self.width and 0 <= row < self.height):
             return 0
+        key = ("_mr", players)
+        rects = self.__dict__.get(key)
+        if rects is None:
+            rects = self.__dict__[key] = self.map_rects(players)
+        for c0, r0, c1, r1 in rects:
+            if c0 <= col <= c1 and r0 <= row <= r1:
+                return 2                        # filled (any chip but MC_NON)
         i = col * self.height + row
         return t[i] if i < len(t) else 0
 
