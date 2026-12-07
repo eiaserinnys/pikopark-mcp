@@ -29,6 +29,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from coop_panel import NICKS          # noqa: E402
+
 FFMPEG = os.path.join(ROOT, "bin", "ffmpeg.exe")
 W, H, SCALE = 1280, 720, 1.5
 FPS = 60
@@ -37,6 +40,7 @@ GAME_Y, GAME_H = 656, 608
 CHAT_X, CHAT_Y, CHAT_W = 40, GAME_Y + GAME_H + 28, 1000
 CHAT_LINE_H, CHAT_GAP = 46, 14
 CHAT_SECONDS, CHAT_MAX = 20, 4
+VERTICAL_LABEL_SIZE, VERTICAL_LABEL_ROOM = 24, 38
 STAGE_TEXT = re.compile(r'(?:stage|now): world (\d+) ".*" stage (\d+)')
 FILL = [(127, 191, 255), (255, 140, 140), (255, 255, 140), (168, 255, 168),
         (255, 183, 130), (255, 168, 255), (207, 159, 255), (224, 224, 224)]
@@ -156,9 +160,10 @@ def load_font(windows_path: str, size: int):
 
 
 class Fonts:
-    def __init__(self):
+    def __init__(self, label_size: int = 15, label_room: int = 18):
         self.text = load_font(FONT_PATH, 21)
-        self.label = load_font(FONT_BOLD, 15)
+        self.label = load_font(FONT_BOLD, label_size)
+        self.label_room = label_room
 
 
 def wrap(text: str, font, width: int) -> list[str]:
@@ -278,8 +283,8 @@ def draw_bubble(d: ImageDraw.ImageDraw, b: Bubble, anchor, fonts: Fonts, a: floa
 def draw_label(d: ImageDraw.ImageDraw, text: str, cx: float, bottom: float, who: int, fonts: Fonts):
     w = fonts.label.getlength(text)
     x, y = cx - w / 2, bottom + 3
-    if y > H - 18:
-        y = H - 18
+    if y > H - fonts.label_room:
+        y = H - fonts.label_room
     d.text((x, y), text, font=fonts.label, fill=(255, 255, 255), stroke_width=3, stroke_fill=OUTLINE[who - 1])
 
 
@@ -288,6 +293,7 @@ class VerticalFonts:
         self.title = load_font(FONT_BOLD, 120)
         self.stage = load_font(FONT_BOLD, 72)
         self.chat = load_font(FONT_PATH, 34)
+        self.game = Fonts(VERTICAL_LABEL_SIZE, VERTICAL_LABEL_ROOM)
 
 
 class ChatEntry(NamedTuple):
@@ -303,7 +309,8 @@ def stage_at(stages: list, frame: int) -> str:
 def chat_entries(said: list, models: list, frame: int) -> list[ChatEntry]:
     recent = sorted((m for m in said if 0 <= frame - m["frame"] <= CHAT_SECONDS * FPS), key=lambda m: m["frame"])
     return [ChatEntry(m["who"], MODEL_NAME.get(models[m["who"] - 1], models[m["who"] - 1]),
-                      " ".join(m["text"].split())) for m in recent[-CHAT_MAX:]]
+                      " ".join(m["text"].split()).removeprefix(NICKS[m["who"] - 1] + ": "))
+            for m in recent[-CHAT_MAX:]]
 
 
 def draw_chat(d: ImageDraw.ImageDraw, chat: list[ChatEntry], font):
@@ -358,8 +365,8 @@ def main():
     else:
         first, cams, score = estimate_cams(video, frames, first)
         print(f"camera from the picture: first video frame = game frame {first} (cat spread {score:.2f} units)")
-    fonts = Fonts()
     vertical_fonts = VerticalFonts() if a.vertical else None
+    fonts = vertical_fonts.game if a.vertical else Fonts()
     suffix = "-vertical.mp4" if a.vertical else "-overlay.mp4"
     out = a.out or os.path.join(run, os.path.splitext(a.video)[0] + suffix)
     size = f"{VERTICAL_W}x{VERTICAL_H}" if a.vertical else f"{W}x{H}"
