@@ -1,7 +1,10 @@
+import io
 import json
 import os
 import shlex
+import subprocess
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agent"))
@@ -58,6 +61,8 @@ class CodexSeat(unittest.TestCase):
                         "mcp_servers.pikopark.tool_timeout_sec=86400"):
             self.assertIn(setting, args)
         self.assertEqual(args[-1], "-")
+        self.assertIn("--ignore-user-config", args)
+        self.assertIn("--skip-git-repo-check", args)
         self.assertEqual(first.stdin, PROMPT + "\n\nThe game has started.")
 
         backend.read(json.dumps({"type": "thread.started", "thread_id": "th-123"}))
@@ -65,6 +70,8 @@ class CodexSeat(unittest.TestCase):
         self.assertEqual(second.argv, WSL_ARGV)
         self.assertIn("exec resume th-123 ", second.files["turn.sh"])
         self.assertNotIn("-C", exec_args(second))
+        self.assertIn("--ignore-user-config", exec_args(second))
+        self.assertIn("--skip-git-repo-check", exec_args(second))
         self.assertIn("mcp_servers.pikopark.tool_timeout_sec=86400", exec_args(second))
         self.assertEqual(second.stdin, "This happened.")
 
@@ -88,6 +95,26 @@ class AgySeat(unittest.TestCase):
         second = backend.prepare("This happened.")
         self.assertEqual(value_after(exec_args(second), "--conversation"), "conv-9")
         self.assertEqual(json.loads(second.stdin)["message"]["content"], "This happened.")
+
+
+class LingeringAgy(unittest.TestCase):
+    def test_turn_ends_when_the_process_stays_after_its_result(self):
+        backend = make("carbon")
+        backend.prepare("go")
+        line = json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "done"}})
+        proc = subprocess.Popen([sys.executable, "-c", f"import time; print({line!r}, flush=True); time.sleep(20)"],
+                                stdout=subprocess.PIPE, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.kill)
+        raw = io.StringIO()
+        started = time.monotonic()
+        code = backends.read_turn(proc, backend, raw, lambda text: None, proc.kill, grace=0.2)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(code, 0)
+        self.assertTrue(backend.info["ok"])
+        self.assertEqual(backend.info["error"], "")
+        self.assertEqual(raw.getvalue(), line + "\n")
 
 
 class Failures(unittest.TestCase):

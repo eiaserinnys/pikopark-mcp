@@ -126,7 +126,7 @@ tools\restart_game.ps1
 
 ```powershell
 # 1-1부터 시작해 4스테이지를 깨면 멈춘다. 모델은 페이블, 오퍼스, 소넷, 하이쿠 2개씩 무작위 배정
-tools\coop_start.ps1 --mix fable:2,opus:2,sonnet:2,haiku:2 --until-clears 4 --time-limit 60
+tools\coop_start.ps1 --mix "fable:2,opus:2,sonnet:2,haiku:2" --until-clears 4 --time-limit 60
 
 # 8모델을 P1부터 한 마리씩
 tools\coop_start.ps1 --models "fable,opus,sonnet,astra,sol,terra,carbon,neon" --until-clears 4 --time-limit 60

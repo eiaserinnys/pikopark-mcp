@@ -6,6 +6,7 @@ import json
 import ntpath
 import os
 import shlex
+import threading
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ CODEX_DISABLED = ("shell_tool", "unified_exec", "apps", "plugins", "browser_use"
 RELAY_ARGS = ["-m", "pikopark.coop_relay"]
 SCRIPT = "turn.sh"
 PID_FILE = "agent.pid"
+EXIT_GRACE_SECONDS = 15
 
 
 @dataclass
@@ -99,9 +101,11 @@ class Backend:
         self.seat, self.model_id, self.wsl, self.session_id = seat, model_id, wsl, session_id
         self.programs = 0
         self.info = {}
+        self.turn_ended = False
 
     def prepare(self, message: str) -> Turn:
         self.info = {"ok": False, "cost": 0.0, "turns": 0, "error": ""}
+        self.turn_ended = False
         return self._turn(message)
 
     def read(self, line: str) -> list:
@@ -221,7 +225,8 @@ class Codex(WslBackend):
 
     def _command(self) -> list:
         resume = ["resume", self.session_id] if self.session_id else []
-        args = [self.wsl["codex"], "exec", *resume, "--json", "--skip-git-repo-check", "-m", self.model_id]
+        args = [self.wsl["codex"], "exec", *resume, "--json", "--skip-git-repo-check",
+                "--ignore-user-config", "-m", self.model_id]
         if not self.session_id:
             args += ["-C", self.work]
         for feature in CODEX_DISABLED:
@@ -311,6 +316,8 @@ class Agy(WslBackend):
             self.session_id = sid
             return [f"  [init] session {sid} model {(ev.get('init') or {}).get('model') or self.model_id}"]
         if kind == "result":
+            # agy has been seen to stay running after this (soulstream #1624)
+            self.turn_ended = True
             result = ev.get("result") or {}
             ok = result.get("status") == "SUCCESS"
             detail = result.get("error") or result.get("response")
@@ -348,6 +355,32 @@ BACKENDS = {b.name: b for b in (Claude, Codex, Agy)}
 def create(seat: Seat, env: Mapping, session_id: str | None = None) -> Backend:
     name, model_id = model_of(seat.model)
     return BACKENDS[name](seat, model_id, wsl_settings(env, seat.root), session_id)
+
+
+def read_turn(proc, backend: Backend, raw, write, kill, grace: float = EXIT_GRACE_SECONDS) -> int:
+    """Reads a turn's output and returns the CLI's exit code. A CLI still running `grace` seconds after the event
+    that ends its turn is killed and counts as a clean exit: that event already says how the turn went."""
+    killed = threading.Event()
+
+    def kill_lingering():
+        if proc.poll() is None:
+            killed.set()
+            kill()
+
+    timer = None
+    for line in proc.stdout:
+        raw.write(line)
+        raw.flush()
+        for text in backend.read(line):
+            write(text)
+        if backend.turn_ended and timer is None:
+            timer = threading.Timer(grace, kill_lingering)
+            timer.daemon = True
+            timer.start()
+    proc.wait()
+    if timer:
+        timer.cancel()
+    return 0 if killed.is_set() else proc.returncode
 
 
 def logged_session(backend: str, lines) -> str | None:

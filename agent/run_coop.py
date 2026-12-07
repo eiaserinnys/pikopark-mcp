@@ -81,19 +81,15 @@ class Agent:
                    f">>> message in:\n{message}\n")
         info = self.backend.info
         t0 = time.time()
+        rc = -1
         try:
             self.proc = subprocess.Popen(plan.argv, cwd=self.work, env=agent_env() if name == "claude" else None,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, encoding="utf-8", errors="replace")
             self.proc.stdin.write(plan.stdin); self.proc.stdin.close()
-            for line in self.proc.stdout:
-                self.raw.write(line); self.raw.flush()
-                for text in self.backend.read(line):
-                    self.write(text)
-            self.proc.wait()
+            rc = backends.read_turn(self.proc, self.backend, self.raw, self.write, self.kill)
         except OSError as e:
             info["error"] = f"could not start {name}: {e}"
-        rc = self.proc.returncode if self.proc else -1
         if rc != 0 and not info["error"]:
             info["error"] = f"{name} exited with {rc}"
         self.cost += info["cost"]
