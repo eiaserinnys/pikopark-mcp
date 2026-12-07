@@ -45,7 +45,7 @@ class VideoLayoutTest(unittest.TestCase):
     def test_vertical_places_game_in_the_middle(self):
         color = (200, 30, 90)
         game = Image.new("RGB", (1280, 720), color)
-        out = video.compose_vertical(game, "1-2", "PICO PARK", [], video.VerticalFonts())
+        out = video.compose_vertical(game, "1-2", "PICO PARK", MODELS, [], video.VerticalFonts())
         self.assertEqual(out.size, (1080, 1920))
         self.assertEqual(colors_in(out, GAME_BOX), {color})
         self.assertEqual(colors_in(out, CHAT_BOX), {BACKGROUND})
@@ -58,7 +58,7 @@ class VideoLayoutTest(unittest.TestCase):
         self.assertEqual([e.name for e in entries], ["Sonnet", "Astra", "Sol", "Terra"])
         self.assertEqual([e.text for e in video.chat_entries(records, MODELS, 112 * 60)], ["e", "f"])
         game = Image.new("RGB", (1280, 720))
-        out = video.compose_vertical(game, "1-2", "PICO PARK", entries, video.VerticalFonts())
+        out = video.compose_vertical(game, "1-2", "PICO PARK", MODELS, entries, video.VerticalFonts())
         self.assertGreater(len(colors_in(out, CHAT_BOX) - {BACKGROUND}), 0)
 
     def test_chat_drops_only_the_speakers_own_nick(self):
@@ -72,7 +72,7 @@ class VideoLayoutTest(unittest.TestCase):
         game = Image.new("RGB", (1280, 720), (246, 242, 232))
         draw = ImageDraw.Draw(game)
         draw.rectangle([0, 650, 1280, 720], fill=(110, 90, 80))
-        fonts = video.VerticalFonts().game
+        fonts = video.Fonts()
         for i, model in enumerate(MODELS):
             x = 150 + 140 * i
             draw.rectangle([x - 30, 580, x + 30, 650], fill=video.FILL[i], outline=video.OUTLINE[i], width=4)
@@ -82,7 +82,7 @@ class VideoLayoutTest(unittest.TestCase):
                    said(7, 6, "잠깐, 다리가 짧아서 한 명이 더 올라타야 건널 수 있어. 보라랑 하양이는 내 위로 올라와."),
                    said(9, 8, "올라갈게. 셋 세고 같이 뛰자!")]
         entries = video.chat_entries(records, MODELS, 10 * 60)
-        out = video.compose_vertical(game, "1-2", "PICO PARK", entries, video.VerticalFonts())
+        out = video.compose_vertical(game, "1-2", "PICO PARK", MODELS, entries, video.VerticalFonts())
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         out.save(path)
 

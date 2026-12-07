@@ -12,8 +12,8 @@ Bubbles: placed over the speaker's head, kept on the screen, pushed away from ot
 (at most MAX_SHIFT px); past that they may overlap (older ones behind). Their position eases toward the
 target every frame so they do not jump. --stats prints how far and how fast bubbles moved.
 
---vertical writes 1080x1920 for shorts: title and stage on top, the game with its labels in the middle, and
-the latest words as a chat below it instead of bubbles."""
+--vertical writes 1080x1920 for shorts: title, stage and a colour legend of the players on top, the game with
+its labels in the middle, and the latest words as a chat below it instead of bubbles."""
 from __future__ import annotations
 
 import argparse
@@ -40,7 +40,7 @@ GAME_Y, GAME_H = 656, 608
 CHAT_X, CHAT_Y, CHAT_W = 40, GAME_Y + GAME_H + 28, 1000
 CHAT_LINE_H, CHAT_GAP = 46, 14
 CHAT_SECONDS, CHAT_MAX = 20, 4
-VERTICAL_LABEL_SIZE, VERTICAL_LABEL_ROOM = 24, 38
+LEGEND_Y, LEGEND_ROW_H, LEGEND_MARK = 490, 80, 36
 STAGE_TEXT = re.compile(r'(?:stage|now): world (\d+) ".*" stage (\d+)')
 FILL = [(127, 191, 255), (255, 140, 140), (255, 255, 140), (168, 255, 168),
         (255, 183, 130), (255, 168, 255), (207, 159, 255), (224, 224, 224)]
@@ -160,10 +160,9 @@ def load_font(windows_path: str, size: int):
 
 
 class Fonts:
-    def __init__(self, label_size: int = 15, label_room: int = 18):
+    def __init__(self):
         self.text = load_font(FONT_PATH, 21)
-        self.label = load_font(FONT_BOLD, label_size)
-        self.label_room = label_room
+        self.label = load_font(FONT_BOLD, 15)
 
 
 def wrap(text: str, font, width: int) -> list[str]:
@@ -283,8 +282,8 @@ def draw_bubble(d: ImageDraw.ImageDraw, b: Bubble, anchor, fonts: Fonts, a: floa
 def draw_label(d: ImageDraw.ImageDraw, text: str, cx: float, bottom: float, who: int, fonts: Fonts):
     w = fonts.label.getlength(text)
     x, y = cx - w / 2, bottom + 3
-    if y > H - fonts.label_room:
-        y = H - fonts.label_room
+    if y > H - 18:
+        y = H - 18
     d.text((x, y), text, font=fonts.label, fill=(255, 255, 255), stroke_width=3, stroke_fill=OUTLINE[who - 1])
 
 
@@ -292,8 +291,8 @@ class VerticalFonts:
     def __init__(self):
         self.title = load_font(FONT_BOLD, 120)
         self.stage = load_font(FONT_BOLD, 72)
+        self.legend = load_font(FONT_BOLD, 40)
         self.chat = load_font(FONT_PATH, 34)
-        self.game = Fonts(VERTICAL_LABEL_SIZE, VERTICAL_LABEL_ROOM)
 
 
 class ChatEntry(NamedTuple):
@@ -330,13 +329,23 @@ def draw_chat(d: ImageDraw.ImageDraw, chat: list[ChatEntry], font):
         y += CHAT_GAP
 
 
-def compose_vertical(game: Image.Image, stage: str, title: str, chat: list[ChatEntry],
+def draw_legend(d: ImageDraw.ImageDraw, models: list, font):
+    for i, model in enumerate(models):
+        x = i % 4 * VERTICAL_W // 4 + 45
+        y = LEGEND_Y + i // 4 * LEGEND_ROW_H
+        d.rectangle([x, y - LEGEND_MARK // 2, x + LEGEND_MARK, y + LEGEND_MARK // 2],
+                    fill=FILL[i], outline=OUTLINE[i], width=4)
+        d.text((x + LEGEND_MARK + 14, y), MODEL_NAME.get(model, model), font=font, fill=FILL[i], anchor="lm")
+
+
+def compose_vertical(game: Image.Image, stage: str, title: str, models: list, chat: list[ChatEntry],
                      fonts: VerticalFonts) -> Image.Image:
     out = Image.new("RGB", (VERTICAL_W, VERTICAL_H))
     out.paste(game.resize((VERTICAL_W, GAME_H), Image.LANCZOS), (0, GAME_Y))
     d = ImageDraw.Draw(out)
-    d.text((VERTICAL_W / 2, 390), title, font=fonts.title, fill=(255, 255, 255), anchor="mm")
-    d.text((VERTICAL_W / 2, 530), stage, font=fonts.stage, fill=(200, 200, 200), anchor="mm")
+    d.text((VERTICAL_W / 2, 230), title, font=fonts.title, fill=(255, 255, 255), anchor="mm")
+    d.text((VERTICAL_W / 2, 360), stage, font=fonts.stage, fill=(200, 200, 200), anchor="mm")
+    draw_legend(d, models, fonts.legend)
     draw_chat(d, chat, fonts.chat)
     return out
 
@@ -365,8 +374,8 @@ def main():
     else:
         first, cams, score = estimate_cams(video, frames, first)
         print(f"camera from the picture: first video frame = game frame {first} (cat spread {score:.2f} units)")
+    fonts = Fonts()
     vertical_fonts = VerticalFonts() if a.vertical else None
-    fonts = vertical_fonts.game if a.vertical else Fonts()
     suffix = "-vertical.mp4" if a.vertical else "-overlay.mp4"
     out = a.out or os.path.join(run, os.path.splitext(a.video)[0] + suffix)
     size = f"{VERTICAL_W}x{VERTICAL_H}" if a.vertical else f"{W}x{H}"
@@ -376,7 +385,8 @@ def main():
 
     def write(im: Image.Image, f: int):
         if a.vertical:
-            im = compose_vertical(im, stage_at(stages, f), a.title, chat_entries(said, models, f), vertical_fonts)
+            chat = chat_entries(said, models, f)
+            im = compose_vertical(im, stage_at(stages, f), a.title, models, chat, vertical_fonts)
         enc.stdin.write(im.tobytes())
 
     k0 = int(round(a.start * 60))
