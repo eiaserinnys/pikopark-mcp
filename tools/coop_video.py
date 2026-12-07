@@ -1,6 +1,7 @@
 """Overlay a multi-agent run's recording: a speech bubble over each cat that speaks, its model under each cat.
 
 usage: coop_video.py RUN_DIR [--video video.mp4] [--first-frame F] [--start S] [--end S] [--out out.mp4] [--stats]
+                            [--vertical [--title T]]
 
 Inputs from RUN_DIR (agent/run_coop.py): config.json (models), events.jsonl (who said what on which frame),
 frames.jsonl (cat positions every frame). The camera position is taken from frames.jsonl when it is there
@@ -9,22 +10,38 @@ its position in the game.
 
 Bubbles: placed over the speaker's head, kept on the screen, pushed away from other bubbles and other cats
 (at most MAX_SHIFT px); past that they may overlap (older ones behind). Their position eases toward the
-target every frame so they do not jump. --stats prints how far and how fast bubbles moved."""
+target every frame so they do not jump. --stats prints how far and how fast bubbles moved.
+
+--vertical writes 1080x1920 for shorts: title, stage and a colour legend of the players on top, the game with
+its labels in the middle, and the latest words as a chat below it instead of bubbles."""
 from __future__ import annotations
 
 import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
+from typing import NamedTuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from coop_panel import NICKS          # noqa: E402
+
 FFMPEG = os.path.join(ROOT, "bin", "ffmpeg.exe")
 W, H, SCALE = 1280, 720, 1.5
+FPS = 60
+VERTICAL_W, VERTICAL_H = 1080, 1920
+GAME_Y, GAME_H = 656, 608
+CHAT_X, CHAT_Y, CHAT_W = 40, GAME_Y + GAME_H + 28, 1000
+CHAT_LINE_H, CHAT_GAP = 46, 14
+CHAT_SECONDS, CHAT_MAX = 20, 4
+LEGEND_Y, LEGEND_ROW_H, LEGEND_MARK = 490, 80, 36
+STAGE_TEXT = re.compile(r'(?:stage|now): world (\d+) ".*" stage (\d+)')
 FILL = [(127, 191, 255), (255, 140, 140), (255, 255, 140), (168, 255, 168),
         (255, 183, 130), (255, 168, 255), (207, 159, 255), (224, 224, 224)]
 OUTLINE = [(70, 120, 190), (200, 80, 80), (190, 180, 60), (90, 170, 90),
@@ -33,7 +50,8 @@ OUTLINE = [(70, 120, 190), (200, 80, 80), (190, 180, 60), (90, 170, 90),
 DARK = [(35, 95, 170), (170, 45, 45), (135, 115, 0), (40, 125, 40),
         (175, 90, 25), (165, 45, 160), (95, 55, 175), (85, 85, 85)]
 LIGHT = [tuple(int(c + (255 - c) * 0.55) for c in col) for col in FILL]
-MODEL_NAME = {"fable": "Fable", "opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku"}
+MODEL_NAME = {"fable": "Fable", "opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku", "astra": "Astra",
+              "sol": "Sol", "terra": "Terra", "carbon": "Carbon", "neon": "Neon"}
 CAT_HALF_W, CAT_H = 20.5 * SCALE, 47 * SCALE        # drawn cat, in screen px
 SHOW_MIN, SHOW_PER_CHAR = 150, 5                    # frames a bubble stays: 2.5 s + 5 frames per character
 FADE = 8
@@ -55,12 +73,16 @@ def load_run(run: str):
     for line in open(os.path.join(run, "frames.jsonl"), encoding="utf-8"):
         d = json.loads(line)
         frames[d["f"]] = d
-    said = []
+    said, stages = [], []
     for line in open(os.path.join(run, "events.jsonl"), encoding="utf-8"):
         d = json.loads(line)
         if d.get("kind") == "event" and d.get("said"):
             said.append({"frame": d["frame"], "who": d["speaker"], "text": d["said"]})
-    return cfg, models, frames, said
+        elif d.get("kind") in ("start", "stage"):
+            m = STAGE_TEXT.search(d["text"])
+            if m:
+                stages.append((d["frame"], f"{m[1]}-{m[2]}"))
+    return cfg, models, frames, said, stages
 
 
 def video_frames(path: str, start_s: float = 0.0, end_s: float | None = None):
@@ -130,10 +152,17 @@ def estimate_cams(video: str, frames: dict, first: int, count: int | None = None
 
 
 # ---------- bubbles ----------
+def load_font(windows_path: str, size: int):
+    for path in (os.environ.get("PIKOPARK_FONT"), windows_path):
+        if path and os.path.isfile(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default(size)
+
+
 class Fonts:
-    def __init__(self, path=FONT_PATH, bold=FONT_BOLD):
-        self.text = ImageFont.truetype(path, 21)
-        self.label = ImageFont.truetype(bold, 15)
+    def __init__(self):
+        self.text = load_font(FONT_PATH, 21)
+        self.label = load_font(FONT_BOLD, 15)
 
 
 def wrap(text: str, font, width: int) -> list[str]:
@@ -258,6 +287,69 @@ def draw_label(d: ImageDraw.ImageDraw, text: str, cx: float, bottom: float, who:
     d.text((x, y), text, font=fonts.label, fill=(255, 255, 255), stroke_width=3, stroke_fill=OUTLINE[who - 1])
 
 
+class VerticalFonts:
+    def __init__(self):
+        self.title = load_font(FONT_BOLD, 120)
+        self.stage = load_font(FONT_BOLD, 72)
+        self.legend = load_font(FONT_BOLD, 40)
+        self.chat = load_font(FONT_PATH, 34)
+
+
+class ChatEntry(NamedTuple):
+    who: int
+    name: str
+    text: str
+
+
+def stage_at(stages: list, frame: int) -> str:
+    return next((label for since, label in reversed(stages) if since <= frame), "")
+
+
+def chat_entries(said: list, models: list, frame: int) -> list[ChatEntry]:
+    recent = sorted((m for m in said if 0 <= frame - m["frame"] <= CHAT_SECONDS * FPS), key=lambda m: m["frame"])
+    return [ChatEntry(m["who"], MODEL_NAME.get(models[m["who"] - 1], models[m["who"] - 1]),
+                      " ".join(m["text"].split()).removeprefix(NICKS[m["who"] - 1] + ": "))
+            for m in recent[-CHAT_MAX:]]
+
+
+def draw_chat(d: ImageDraw.ImageDraw, chat: list[ChatEntry], font):
+    blocks = [(e, wrap(f"{e.name}: {e.text}", font, CHAT_W)) for e in chat]
+    while sum(len(lines) * CHAT_LINE_H + CHAT_GAP for _, lines in blocks) > VERTICAL_H - CHAT_Y:
+        blocks.pop(0)
+    y = CHAT_Y
+    for e, lines in blocks:
+        for k, line in enumerate(lines):
+            x = CHAT_X
+            if k == 0:
+                d.text((x, y), e.name, font=font, fill=FILL[e.who - 1])
+                x += font.getlength(e.name)
+                line = line[len(e.name):]
+            d.text((x, y), line, font=font, fill=(255, 255, 255))
+            y += CHAT_LINE_H
+        y += CHAT_GAP
+
+
+def draw_legend(d: ImageDraw.ImageDraw, models: list, font):
+    for i, model in enumerate(models):
+        x = i % 4 * VERTICAL_W // 4 + 45
+        y = LEGEND_Y + i // 4 * LEGEND_ROW_H
+        d.rectangle([x, y - LEGEND_MARK // 2, x + LEGEND_MARK, y + LEGEND_MARK // 2],
+                    fill=FILL[i], outline=OUTLINE[i], width=4)
+        d.text((x + LEGEND_MARK + 14, y), MODEL_NAME.get(model, model), font=font, fill=FILL[i], anchor="lm")
+
+
+def compose_vertical(game: Image.Image, stage: str, title: str, models: list, chat: list[ChatEntry],
+                     fonts: VerticalFonts) -> Image.Image:
+    out = Image.new("RGB", (VERTICAL_W, VERTICAL_H))
+    out.paste(game.resize((VERTICAL_W, GAME_H), Image.LANCZOS), (0, GAME_Y))
+    d = ImageDraw.Draw(out)
+    d.text((VERTICAL_W / 2, 230), title, font=fonts.title, fill=(255, 255, 255), anchor="mm")
+    d.text((VERTICAL_W / 2, 360), stage, font=fonts.stage, fill=(200, 200, 200), anchor="mm")
+    draw_legend(d, models, fonts.legend)
+    draw_chat(d, chat, fonts.chat)
+    return out
+
+
 # ---------- main ----------
 def main():
     ap = argparse.ArgumentParser()
@@ -268,9 +360,11 @@ def main():
     ap.add_argument("--end", type=float)
     ap.add_argument("--out")
     ap.add_argument("--stats", action="store_true")
+    ap.add_argument("--vertical", action="store_true", help="1080x1920 for shorts")
+    ap.add_argument("--title", default="PICO PARK", help="title above the game (with --vertical)")
     a = ap.parse_args()
     run = a.run
-    cfg, models, frames, said = load_run(run)
+    cfg, models, frames, said, stages = load_run(run)
     video = os.path.join(run, a.video)
     # the recording starts with the frame after rec_frame0 (checked on the first coop run)
     first = a.first_frame if a.first_frame is not None else (cfg["rec_frame0"] + 1 if cfg.get("rec_frame0") else min(frames))
@@ -281,21 +375,31 @@ def main():
         first, cams, score = estimate_cams(video, frames, first)
         print(f"camera from the picture: first video frame = game frame {first} (cat spread {score:.2f} units)")
     fonts = Fonts()
-    out = a.out or os.path.join(run, os.path.splitext(a.video)[0] + "-overlay.mp4")
-    enc = subprocess.Popen([FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+    vertical_fonts = VerticalFonts() if a.vertical else None
+    suffix = "-vertical.mp4" if a.vertical else "-overlay.mp4"
+    out = a.out or os.path.join(run, os.path.splitext(a.video)[0] + suffix)
+    size = f"{VERTICAL_W}x{VERTICAL_H}" if a.vertical else f"{W}x{H}"
+    enc = subprocess.Popen([FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", size,
                             "-r", "60", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                             "-pix_fmt", "yuv420p", out], stdin=subprocess.PIPE)
+
+    def write(im: Image.Image, f: int):
+        if a.vertical:
+            chat = chat_entries(said, models, f)
+            im = compose_vertical(im, stage_at(stages, f), a.title, models, chat, vertical_fonts)
+        enc.stdin.write(im.tobytes())
+
     k0 = int(round(a.start * 60))
     bubbles: list[Bubble] = []
     done: list[Bubble] = []
-    pending = sorted(said, key=lambda m: m["frame"])
+    pending = [] if a.vertical else sorted(said, key=lambda m: m["frame"])
     order = 0
     last_cam = (0.0, 0.0)
     for k, img in enumerate(video_frames(video, a.start, a.end), start=k0):
         f = first + k
         d = frames.get(f)
         if d is None:
-            enc.stdin.write(img.tobytes()); continue
+            write(Image.fromarray(img), f); continue
         if cams:
             camx, camy = (cams[k] if k < len(cams) else cams[-1]), 0.0
         elif d.get("cam"):
@@ -347,7 +451,7 @@ def main():
         for b in sorted(live, key=lambda b: b.order):     # older behind newer
             draw_bubble(dr, b, b.anchor, fonts, b.alpha(f))
         im = Image.alpha_composite(im, over).convert("RGB")
-        enc.stdin.write(im.tobytes())
+        write(im, f)
     enc.stdin.close(); enc.wait()
     print("wrote", out)
     if a.stats:
