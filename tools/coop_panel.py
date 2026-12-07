@@ -15,7 +15,8 @@ DARK = [(35, 95, 170), (170, 45, 45), (135, 115, 0), (40, 125, 40),
         (175, 90, 25), (165, 45, 160), (95, 55, 175), (85, 85, 85)]
 LIGHT = [tuple(int(c + (255 - c) * 0.55) for c in col) for col in FILL]
 NICKS = ["파랑이", "빨강이", "노랑이", "초록이", "주황이", "분홍이", "보라", "하양이"]
-MODEL_NAME = {"opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku"}
+MODEL_NAME = {"fable": "Fable", "opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku", "astra": "Astra",
+              "sol": "Sol", "terra": "Terra", "carbon": "Carbon", "neon": "Neon"}
 FONT_PATH = r"C:\Windows\Fonts\malgun.ttf"
 FONT_BOLD = r"C:\Windows\Fonts\malgunbd.ttf"
 
