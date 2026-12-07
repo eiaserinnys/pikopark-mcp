@@ -85,7 +85,26 @@ Copy-Item (Join-Path (tools\gamedir.ps1) pico_park.exe) re\bin\
 powershell -NoExit -File tools\agent_login.ps1
 ```
 
-에이전트는 `%LOCALAPPDATA%\pikopark-agent\claude-config`의 전용 로그인을 쓴다. 사용자의 Claude Code 설정, CLAUDE.md, 메모리는 에이전트에게 전달되지 않는다.
+Claude 에이전트는 `%LOCALAPPDATA%\pikopark-agent\claude-config`의 전용 로그인을 쓴다. 사용자의 Claude Code 설정, CLAUDE.md, 메모리는 에이전트에게 전달되지 않는다.
+
+### Codex와 agy(Gemini) 자리
+
+`astra`, `sol`, `terra`(Codex CLI)와 `carbon`, `neon`(agy)은 Windows의 하네스가 `wsl.exe`로 WSL에서 띄운다. WSL에는 로그인한 `codex`, `agy`와 MCP 중계용 Python 환경이 필요하고, WSL에서 Windows의 `127.0.0.1`에 접속할 수 있어야 한다(미러 네트워킹).
+
+```bash
+# WSL에서, 저장소 루트(/mnt/<드라이브>/...)에서 한 번
+python3 -m venv .venv-wsl
+.venv-wsl/bin/pip install "mcp<2"
+```
+
+| Windows 환경 변수 | 기본값 |
+|---|---|
+| `PIKOPARK_WSL_DISTRO` | `Ubuntu` |
+| `PIKOPARK_WSL_PY` | `<WSL의 저장소 경로>/.venv-wsl/bin/python` |
+| `PIKOPARK_CODEX` | `codex` |
+| `PIKOPARK_AGY` | `agy` |
+
+`coop_start.ps1`은 지금 셸에서 정한 환경 변수를 넘기지 않으므로, 기본값을 바꾸려면 Windows 사용자 환경 변수로 둔다.
 
 ## 실행
 
@@ -107,7 +126,10 @@ tools\restart_game.ps1
 
 ```powershell
 # 1-1부터 시작해 4스테이지를 깨면 멈춘다. 모델은 페이블, 오퍼스, 소넷, 하이쿠 2개씩 무작위 배정
-tools\coop_start.ps1 --mix fable:2,opus:2,sonnet:2,haiku:2 --until-clears 4 --time-limit 60
+tools\coop_start.ps1 --mix "fable:2,opus:2,sonnet:2,haiku:2" --until-clears 4 --time-limit 60
+
+# 8모델을 P1부터 한 마리씩
+tools\coop_start.ps1 --models "fable,opus,sonnet,astra,sol,terra,carbon,neon" --until-clears 4 --time-limit 60
 
 # 도중에 멈추기 (진행 중인 턴은 최대 3분 기다린다)
 tools\coop_stop.ps1
@@ -162,13 +184,13 @@ tools\coop_stop.ps1
 | 파일 | 내용 |
 |---|---|
 | `config.json` | 고양이별 모델, 시드, 옵션, 시작 프레임, 녹화 시작 프레임, 세션 ID |
-| `summary.json` | 끝난 이유, 클리어 수, 게임 시간과 실제 시간, 에이전트별 턴 수와 비용 |
+| `summary.json` | 끝난 이유, 클리어 수, 게임 시간과 실제 시간, 에이전트별 턴 수와 비용(비용은 Claude만) |
 | `timeline.txt` | 프로그램 제출, 결과, 발언, 사건을 시간순으로 적은 읽기용 기록 |
 | `chat.txt`, `chat.srt` | 발언만 모은 것. `.srt`는 `video.mp4`와 시간이 맞는 자막이다 |
 | `events.jsonl` | `timeline.txt`와 같은 내용의 기계용 기록 |
 | `frames.jsonl` | 매 프레임의 버튼 입력, 카메라, 고양이 위치 |
 | `agents\P1.txt` ~ `P8.txt` | 에이전트별 턴: 받은 메시지, 에이전트가 쓴 글, 낸 프로그램, 받은 결과 |
-| `agents\P1.jsonl` ~ `P8.jsonl` | Claude Code의 원본 stream-json 출력 |
+| `agents\P1.jsonl` ~ `P8.jsonl` | 각 CLI의 원본 JSON 출력 |
 
 스테이지 경계는 `events.jsonl`의 `stage` 기록과 "stage cleared" 사건에서 찾는다. 그 프레임 번호를 영상 시각으로 바꾸려면 `(프레임 - rec_frame0) / 60`초로 계산한다(`rec_frame0`은 `config.json`에 있다).
 
