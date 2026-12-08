@@ -43,6 +43,10 @@ class TimelineTest(unittest.TestCase):
         self.assertAlmostEqual(timeline["lines"][1]["out_start"], 1.0 + 20 / 60)
         self.assertEqual([d["said"] for d in timeline["dropped"]], [1])
         self.assertAlmostEqual(longform.frame_to_out(timeline["segments"], 130, seg=1), 1.0 + 20 / 60)
+        # a line from before the segment it names shows at that segment's start
+        pulled = longform.plan({"fps": 60, "segments": SEGMENTS, "lines": [{"said": 1, "seg": 0}]}, records)
+        self.assertEqual([m["out_start"] for m in pulled["lines"]], [0.0])
+        self.assertEqual(longform.frame_to_out(timeline["segments"], 50, seg=0), 0.0)
 
     def test_line_length_and_text(self):
         records = [said(100, 1, "하나"), said(100, 5, "주황이: 주황이: 가자")]

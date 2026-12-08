@@ -62,12 +62,13 @@ def plan_segments(segments: list, fps: float) -> tuple[list, int]:
 
 def frame_to_out(segments: list, frame: int, seg: int | None = None) -> float | None:
     """Output second at which a game frame at or after `frame` is first played, or None. `segments` is the
-    timeline's list. Holds are not searched, nor segments starting after `frame`; `seg` limits to one."""
+    timeline's list. Holds are never searched. Without `seg`, nor are segments starting after `frame`; with it,
+    only that segment is, and a `frame` before its start counts as its start."""
     for i, s in enumerate(segments):
-        if "from" not in s or (seg is not None and i != seg) or frame < s["from"]:
+        if "from" not in s or (frame < s["from"] if seg is None else i != seg):
             continue
         count = round((s["to"] - s["from"]) / s["speed"])
-        k = math.ceil((frame - s["from"]) / s["speed"] - 1e-9)
+        k = max(0, math.ceil((frame - s["from"]) / s["speed"] - 1e-9))
         if k < count:
             return s["out_start"] + k * (s["out_end"] - s["out_start"]) / count
     return None
