@@ -207,6 +207,38 @@ tools\coop_stop.ps1
 - 말풍선은 셋까지 항상 보인다. 더 많아 자리가 없으면 오래된 것부터 숨긴다.
 - ffmpeg는 환경 변수 `PIKOPARK_FFMPEG`, `bin\ffmpeg.exe`, PATH 순으로 고른다. 글꼴은 `PIKOPARK_FONT`, `PIKOPARK_FONT_BOLD`, 맑은 고딕 순이다.
 
+### 소리와 PIP 입히기
+
+`tools\longform_mix.py`는 `longform.py`가 만든 소리 없는 영상과 `timeline.json`에 배경 음악, 에이전트 더빙, 해설을 섞고 `pip_box`에 PIP 화면을 얹는다. 음원과 영상은 저장소에 넣지 않는다.
+
+```powershell
+.\.venv\Scripts\python.exe tools\longform_mix.py mix.json                      # mix.mp4 (--out으로 이름 지정)
+.\.venv\Scripts\python.exe tools\longform_mix.py mix.json --out final.mp4 --report --stems stems
+```
+
+```json
+{
+  "video": "edit.mp4",
+  "timeline": "edit.timeline.json",
+  "bgm": [{"file": "bgm/hands.ogg", "loop": true, "until": 60.0}, {"file": "bgm/bounds.ogg", "at": 60.0, "loop": true}],
+  "dub": [{"said": 8, "file": "dub/p3.wav"}, {"said": 9, "file": "dub/p1.wav", "offset": 0.3, "gain_db": 2}],
+  "voice": [{"file": "voice/intro.wav", "at": 0.5}, {"file": "voice/laugh.wav", "said": 9, "offset": 1.2},
+            {"file": "voice/shout.wav", "seg": 1}],
+  "pip": {"idle": "pip/idle.mp4", "clips": [{"file": "pip/intro.mp4", "at": 0.5}, {"file": "pip/shout.mp4", "seg": 1}]},
+  "levels": {"bgm": -32}
+}
+```
+
+- 경로는 절대 경로 또는 MIX.json 기준 상대 경로다. `bgm`, `dub`, `voice`, `pip`는 필요 없으면 생략한다.
+- `bgm`: `at`(출력 초, 기본 0)부터 `until`(출력 초, 기본 끝)까지 파일의 `from`초(기본 0)부터 튼다. `loop`면 `from`부터 파일 끝까지를 되풀이한다.
+- `dub`: `said` 대사가 뜨는 시각 + `offset`에 튼다. `timeline.json`의 `lines`에 없는 대사면 오류로 끝난다.
+- `voice`와 `pip.clips`의 시각은 `at`(출력 초), `seg`(구간 번호의 시작), `said`(대사가 뜨는 시각) 중 하나만 적고 `offset`초를 더할 수 있다.
+- 클립마다 통합 음량을 재어 층 목표에 맞춘 뒤 `gain_db`를 더한다(너무 짧거나 조용하면 이득 0). 해설과 더빙이 나오는 동안 배경 음악을, 해설이 나오는 동안 더빙을 낮춘다. 섞은 전체에 이득 하나를 걸고 `true_peak` 아래로 제한해 `final` LUFS(±0.5)에 맞춘다. 말이 드문 영상은 이 이득이 커져 리미터가 큰 소리를 더 깎고 배경 음악이 그만큼 커진다.
+- `levels`의 기본값: `voice` -16, `dub` -22, `bgm` -30 (LUFS), `duck_bgm_db` -8, `duck_dub_db` -6, `ramp` 0.2 (초), `final` -14 (LUFS), `true_peak` -1.0 (dBTP). 바꿀 것만 적는다.
+- `pip`: `idle`(영상은 처음부터 끝까지 반복, 그림은 고정) 위에 `clips`를 그 시각에 덮는다. 화면은 상자를 꽉 채우게 키워 가운데를 쓴다. `box`(`[x, y, 폭, 높이]`, 기본 `timeline.json`의 `pip_box`), `radius`(기본 28), `border`(기본 6), `border_color`(기본 `[255, 255, 255]`)를 바꿀 수 있다.
+- `--report`: 최종과 층별 음량, 최종 true peak, 클립별 시작과 끝 초를 출력하고 `<out>.mix.json`에도 쓴다. `--stems`: 리미터를 걸기 전의 `voice.wav`, `dub.wav`, `bgm.wav`를 폴더에 쓴다.
+- ffprobe는 ffmpeg와 같은 폴더에 있어야 한다.
+
 ## 실행 기록 확인
 
 실행마다 `agent\logs\coop-<시각>\` 폴더가 생긴다. 저장소에는 월드 1을 이어서 클리어한 실행 `coop-20261130-142339`가 들어 있다(영상 제외).
