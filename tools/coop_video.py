@@ -21,6 +21,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from typing import NamedTuple
@@ -32,7 +33,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from coop_panel import NICKS          # noqa: E402
 
-FFMPEG = os.path.join(ROOT, "bin", "ffmpeg.exe")
+
+def find_ffmpeg() -> str:
+    """PIKOPARK_FFMPEG, else the repository's bin/ffmpeg.exe, else ffmpeg on the PATH."""
+    local = os.path.join(ROOT, "bin", "ffmpeg.exe")
+    return (os.environ.get("PIKOPARK_FFMPEG") or (local if os.path.isfile(local) else None)
+            or shutil.which("ffmpeg") or local)
+
+
+FFMPEG = find_ffmpeg()
 W, H, SCALE = 1280, 720, 1.5
 FPS = 60
 VERTICAL_W, VERTICAL_H = 1080, 1920
