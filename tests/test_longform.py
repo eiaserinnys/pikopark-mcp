@@ -31,6 +31,11 @@ def overlaps(a, b) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def cat_box(cat) -> tuple:
+    """The cat's body and the name draw_labels writes under it (3 px below the feet, 28 px high)."""
+    return (cat.x - longform.CAT_HALF_W, cat.y - longform.HEAD_H, cat.x + longform.CAT_HALF_W, cat.y + 3 + 28)
+
+
 class TimelineTest(unittest.TestCase):
     def test_segments_and_line_times(self):
         records = [said(130, 1, "가자"), said(50, 2, "먼저")]
@@ -76,6 +81,20 @@ class LayoutTest(unittest.TestCase):
                 self.assertFalse(overlaps(p.rect, other.rect), (p.rect, other.rect))
             self.assertIsNotNone(p.tip)
             self.assertLessEqual(math.dist(p.tip, cats[p.bubble.who - 1].head), 16)
+            for cat in cats:
+                self.assertFalse(overlaps(p.rect, cat_box(cat)), (p.rect, cat_box(cat)))
+
+    def test_moves_off_a_cat_that_comes_under_it(self):
+        layout = longform.Layout([1408, 688, 480, 360])
+        bubble = longform.Bubble(0, 1, "여기서 고정할게요.", longform.Fonts())
+        cats = [longform.Cat(700, 880, True)] + [longform.Cat(100 + 70 * i, 880, True) for i in range(7)]
+        (first,) = layout.step([bubble], cats)
+        x0, y0, x1, y1 = first.rect
+        cats[7] = longform.Cat((x0 + x1) / 2, (y0 + y1) / 2 + longform.HEAD_H / 2, True)
+        for _ in range(5):
+            (placed,) = layout.step([bubble], cats)
+        self.assertFalse(overlaps(placed.rect, cat_box(cats[7])), (placed.rect, cat_box(cats[7])))
+        self.assertLessEqual(math.dist(placed.tip, cats[0].head), 16)
 
 
 class EndToEndTest(unittest.TestCase):

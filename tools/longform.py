@@ -39,6 +39,9 @@ GRID = 20                                           # px between the places trie
 DEAD_ZONE, EASE = 60, 0.2                           # a bubble ignores small head moves, then eases after it
 POP_FRAMES, POP_FROM, FADE_FRAMES = 6, 0.6, 8
 CUT_FRAMES = 5                                      # a bigger jump in game frames is a cut
+LABEL_GAP, LABEL_H, LABEL_STROKE = 3, 28, 4         # the model name under a cat
+CAT_GAP, GRAZE = 8, 4                               # a TIDY place is CAT_GAP off every cat; a stay ignores GRAZE px
+PATIENCE, RETRY = 3, 30                             # frames over a cat before looking elsewhere, and again after
 
 
 # ---------- edit table to timeline ----------
@@ -139,6 +142,15 @@ class Cat(NamedTuple):
     x: float
     y: float          # feet
     seen: bool        # drawn by the game (on the screen and not inside the door)
+    label: tuple | None = None      # x0, y0, x1, y1 of the name under it
+
+    @property
+    def box(self) -> tuple:
+        """Body and name together: what a bubble should not cover."""
+        name = self.label or (self.x - CAT_HALF_W, self.y + LABEL_GAP,
+                              self.x + CAT_HALF_W, self.y + LABEL_GAP + LABEL_H)
+        return (min(self.x - CAT_HALF_W, name[0]), self.y - HEAD_H,
+                max(self.x + CAT_HALF_W, name[2]), max(self.y, name[3]))
 
     @property
     def head(self) -> tuple[float, float]:
@@ -215,15 +227,21 @@ def lines_cross(a, b, c, d) -> bool:
 
 class Layout:
     """Places the live bubbles frame after frame. A bubble keeps its place beside its speaker until it
-    collides with something; only then it takes the nearest free place."""
+    collides with something or stays over a cat; only then it takes the nearest good place."""
 
     def __init__(self, pip_box: list):
         x, y, w, h = pip_box
         self.pip = (x, y, x + w, y + h)
-        self.anchors, self.offsets, self.hidden = {}, {}, set()
+        self.anchors, self.offsets, self.spots, self.hidden = {}, {}, {}, set()      # spots: centres last frame
+        self.over_cat, self.frame, self.boxes = {}, 0, []     # over_cat: key -> frame its stay began to cover one
 
     def step(self, bubbles: list[Bubble], cats: list[Cat], badge=None, cut: bool = False) -> list[Placed]:
         """bubbles: those alive in this frame, oldest first."""
+        self.frame += 1
+        self.boxes = [c.box for c in cats if c.seen]
+        if cut:                                             # a new scene: place afresh
+            self.offsets.clear()
+            self.spots.clear()
         for b in bubbles:
             self._follow(b, cats[b.who - 1], cut)
         while True:
@@ -241,8 +259,8 @@ class Layout:
             self.hidden.add(shown[0].key)
         for p in placed:
             anchor = self.anchors[p.bubble.key]
-            self.offsets[p.bubble.key] = ((p.rect[0] + p.rect[2]) / 2 - anchor[0],
-                                          (p.rect[1] + p.rect[3]) / 2 - anchor[1])
+            x, y = self.spots[p.bubble.key] = (p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2
+            self.offsets[p.bubble.key] = (x - anchor[0], y - anchor[1])
         return placed
 
     def _follow(self, b: Bubble, cat: Cat, cut: bool):
@@ -264,31 +282,57 @@ class Layout:
         high = np.array([W - MARGIN - b.w / 2, H - MARGIN - b.h / 2])
         ideal = np.clip([anchor[0], anchor[1] - b.h / 2 - (TAIL_LEN if tailed else 0)], low, high)
         blockers = [self.pip] + ([badge] if badge else [])
-        kept = None
+        around = (head, tailed, heads, placed, blockers)
+        kept = stay = None
         if b.key in self.offsets:
             off = self.offsets[b.key]
             kept = np.clip([anchor[0] + off[0], anchor[1] + off[1]], low, high)
-            p = self._accept(b, kept, head, tailed, heads, placed, blockers, READABLE, staying=True)
-            if p:
-                return p
+            stay = self._accept(b, kept, *around, READABLE, staying=True)
+        if stay:
+            cover = self._cover(stay.rect)
+            if cover:                                       # stand still rather than follow the speaker onto a cat
+                held = self._accept(b, self.spots[b.key], *around, READABLE, staying=True)
+                short = held and (not tailed or math.dist(*tail_line(held.rect, held.tip)) <= MAX_TAIL)
+                if short and not self._cover(held.rect):
+                    stay, cover = held, 0
+            if not cover:
+                self.over_cat.pop(b.key, None)
+                return stay
+            if self.frame - self.over_cat.setdefault(b.key, self.frame) < PATIENCE - 1:
+                return stay                                 # a cat only brushing past moves nothing
+        levels = (TIDY, READABLE, TIGHT) if may_tighten and not stay else (TIDY, READABLE)
+        found = self._search(b, *around, anchor, ideal, kept, low, high, levels)
+        if not stay or (found and self._cover(found.rect) < cover / 2):
+            return found
+        self.over_cat[b.key] = self.frame + RETRY           # nowhere clearly better: look again later
+        return stay
+
+    def _cover(self, rect) -> float:
+        """Area of cats and names under `rect`."""
+        return sum(max(0, min(rect[2], c[2]) - max(rect[0], c[0])) * max(0, min(rect[3], c[3]) - max(rect[1], c[1]))
+                   for c in (shrink(box, GRAZE) for box in self.boxes))
+
+    def _search(self, b, head, tailed, heads, placed, blockers, anchor, ideal, kept, low, high, levels):
         xs, ys = np.meshgrid(np.arange(low[0], high[0] + 1, GRID), np.arange(low[1], high[1] + 1, GRID))
         spots = np.vstack([ideal, np.column_stack([xs.ravel(), ys.ravel()])])
         cx, cy = spots[:, 0], spots[:, 1]
         cost = np.hypot(cx - ideal[0], cy - ideal[1]) + np.maximum(0, cy - anchor[1]) + 200 * (cy > anchor[1])
         if kept is not None:
             cost += 0.5 * np.hypot(cx - kept[0], cy - kept[1])
-        for c in cats:                                      # rather not cover the cats and their names
-            if c.seen:
-                ox = np.minimum(cx + b.w / 2, c.x + CAT_HALF_W) - np.maximum(cx - b.w / 2, c.x - CAT_HALF_W)
-                oy = np.minimum(cy + b.h / 2, c.y + 30) - np.maximum(cy - b.h / 2, c.y - HEAD_H)
-                cost += 250 * np.clip(ox, 0, None) * np.clip(oy, 0, None) / (2 * CAT_HALF_W * (HEAD_H + 30))
+        for c in self.boxes:                                # where a cat must be covered, cover as little as can be
+            ox = np.minimum(cx + b.w / 2, c[2]) - np.maximum(cx - b.w / 2, c[0])
+            oy = np.minimum(cy + b.h / 2, c[3]) - np.maximum(cy - b.h / 2, c[1])
+            cost += 600 * np.clip(ox, 0, None) * np.clip(oy, 0, None) / ((c[2] - c[0]) * (c[3] - c[1]))
         order = np.argsort(cost, kind="stable")
-        for level in (TIDY, READABLE, TIGHT) if may_tighten else (TIDY, READABLE):
+        for level in levels:
             gap = KEEP_GAP if level == TIGHT else SEARCH_GAP
+            avoid = [(r, gap) for r in blockers + [p.rect for p in placed]]
+            if level == TIDY:
+                avoid += [(box, CAT_GAP) for box in self.boxes]
             free = np.ones(len(spots), bool)
-            for r in blockers + [p.rect for p in placed]:
-                free &= ~((cx - b.w / 2 < r[2] + gap) & (cx + b.w / 2 > r[0] - gap)
-                          & (cy - b.h / 2 < r[3] + gap) & (cy + b.h / 2 > r[1] - gap))
+            for r, by in avoid:
+                free &= ~((cx - b.w / 2 < r[2] + by) & (cx + b.w / 2 > r[0] - by)
+                          & (cy - b.h / 2 < r[3] + by) & (cy + b.h / 2 > r[1] - by))
             if tailed:
                 dx = np.maximum(0, np.abs(cx - head[0]) - b.w / 2)
                 dy = np.maximum(0, np.abs(cy - head[1]) - b.h / 2)
@@ -301,7 +345,7 @@ class Layout:
 
     def _accept(self, b, centre, head, tailed, heads, placed, blockers, level, staying=False) -> Placed | None:
         """The bubble at `centre`, or None. TIGHT: clear of bubbles and boxes. READABLE: also no tail runs into a
-        bubble and no other speaker's head is covered. TIDY: also off its speaker's body, tails short and apart.
+        bubble and no other speaker's head is covered. TIDY: also off every cat and name, tails short and apart.
         staying: the place it already has, held to narrower margins so that it does not move for small things."""
         x0, y0 = float(centre[0]) - b.w / 2, float(centre[1]) - b.h / 2
         rect = (x0, y0, x0 + b.w, y0 + b.h)
@@ -328,7 +372,7 @@ class Layout:
             if mine and any(line_hits_rect(*mine, shrink(p.rect, graze)) for p in placed):
                 return None
         if level == TIDY:
-            if tailed and overlaps(rect, (head[0] - CAT_HALF_W, head[1], head[0] + CAT_HALF_W, head[1] + HEAD_H)):
+            if any(overlaps(rect, box, CAT_GAP) for box in self.boxes):
                 return None
             if mine and (math.dist(*mine) > MAX_TAIL or any(lines_cross(*mine, *line) for line in others)):
                 return None
@@ -369,17 +413,16 @@ def draw_bubble(frame: Image.Image, p: Placed, scale: float, alpha: float):
     frame.alpha_composite(patch, (left, top))
 
 
-def draw_labels(frame: Image.Image, cats: list[Cat], models: list, fonts: Fonts, pip):
+def label_y(feet: float) -> float:
+    return min(feet + LABEL_GAP, H - 32)
+
+
+def draw_labels(frame: Image.Image, cats: list[Cat], names: list, fonts: Fonts, pip):
     d = ImageDraw.Draw(frame)
-    for i, cat in enumerate(cats):
-        if not cat.seen:
-            continue
-        name = MODEL_NAME.get(models[i], models[i])
-        y = min(cat.y + 3, H - 32)
-        half = fonts.label.getlength(name) / 2
-        if not overlaps((cat.x - half, y, cat.x + half, y + 28), pip):      # the PIP would cover it anyway
-            d.text((cat.x, y), name, font=fonts.label, fill=(255, 255, 255), anchor="ma",
-                   stroke_width=4, stroke_fill=OUTLINE[i])
+    for i, (cat, name) in enumerate(zip(cats, names)):
+        if cat.seen and not overlaps(cat.label, pip):       # the PIP would cover it anyway
+            d.text((cat.x, label_y(cat.y)), name, font=fonts.label, fill=(255, 255, 255), anchor="ma",
+                   stroke_width=LABEL_STROKE, stroke_fill=OUTLINE[i])
 
 
 def badge_box(tag: str | None, fonts: Fonts):
@@ -430,11 +473,13 @@ class Source:
             self.proc = None
 
 
-def cats_on_screen(record: dict, cam) -> list[Cat]:
+def cats_on_screen(record: dict, cam, names: list, font) -> list[Cat]:
     cats, k = [], coop_video.SCALE * UPSCALE
-    for x, y, state in record["p"]:
+    for (x, y, state), name in zip(record["p"], names):
         sx, sy = (x - cam[0]) * k, (y - 1 - cam[1]) * k
-        cats.append(Cat(sx, sy, state != "clear" and -60 < sx < W + 60 and 0 < sy < H + 120))
+        x0, y0, x1, y1 = font.getbbox(name, anchor="ma", stroke_width=LABEL_STROKE)
+        label = (sx + x0, label_y(sy) + y0, sx + x1, label_y(sy) + y1)
+        cats.append(Cat(sx, sy, state != "clear" and -60 < sx < W + 60 and 0 < sy < H + 120, label))
     return cats
 
 
@@ -445,6 +490,7 @@ def pictures(timeline: dict, frames: dict, models: list, video: str, first: int,
     layout, source = Layout(timeline["pip_box"]), Source(video)
     spans = [(round(m["out_start"] * fps), round(m["out_end"] * fps), Bubble(n, m["who"], m["text"], fonts))
              for n, m in enumerate(timeline["lines"])]
+    names = [MODEL_NAME.get(m, m) for m in models]
     record = cam = previous = None
     try:
         for k, (seg, game_frame) in enumerate(shown_frames(timeline)):
@@ -454,7 +500,7 @@ def pictures(timeline: dict, frames: dict, models: list, video: str, first: int,
             if record is None or not (record.get("cam") or cam):
                 raise ValueError(f"frames.jsonl has no positions and camera for game frame {game_frame}")
             cam = record.get("cam") or cam
-            cats = cats_on_screen(record, cam)
+            cats = cats_on_screen(record, cam, names, fonts.label)
             tag = timeline["segments"][seg]["tag"]
             live = [(start, end, b) for start, end, b in spans if start <= k < end]
             cut = previous is not None and abs(game_frame - previous) > CUT_FRAMES
@@ -463,7 +509,7 @@ def pictures(timeline: dict, frames: dict, models: list, video: str, first: int,
             if wanted is not None and k not in wanted:
                 continue
             picture = Image.fromarray(source.get(game_frame - first)).convert("RGBA")
-            draw_labels(picture, cats, models, fonts, layout.pip)
+            draw_labels(picture, cats, names, fonts, layout.pip)
             times = {b.key: (start, end) for start, end, b in live}
             for p in placed:
                 start, end = times[p.bubble.key]
