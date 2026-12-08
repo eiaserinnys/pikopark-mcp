@@ -177,6 +177,36 @@ tools\coop_stop.ps1
 
 말풍선은 말한 고양이 머리 위에 뜨고, 고양이가 움직이면 천천히 따라간다. 고양이가 순간이동처럼 멀리 옮겨 가면 말풍선은 따라가지 않고 원래 위치에 머문다. 영상 파일은 저장소에 올리지 않는다.
 
+### 롱폼 편집
+
+`tools\longform.py`는 편집표(JSON)대로 녹화를 잘라 이어 1920x1080 가로 영상을 만든다. 말풍선은 말한 고양이를 꼬리로 가리키며, 오른쪽 아래 `pip_box`는 나중에 얹을 화면(PIP)을 위해 비워 둔다. 소리는 넣지 않는다.
+
+```powershell
+.\.venv\Scripts\python.exe tools\longform.py edit.json                  # edit.mp4 와 edit.timeline.json
+.\.venv\Scripts\python.exe tools\longform.py edit.json --out final.mp4
+.\.venv\Scripts\python.exe tools\longform.py edit.json --stills 4,5,15 --stills-dir shots   # 그 초의 화면만 PNG로
+```
+
+```json
+{
+  "run": "agent/logs/coop-20261130-142339",
+  "fps": 60,
+  "pip_box": [1408, 688, 480, 360],
+  "segments": [
+    {"from": 2377, "to": 2640},
+    {"from": 2590, "to": 2640, "speed": 0.5, "tag": "다시 보기 x0.5"},
+    {"hold": 2630, "sec": 1.0, "tag": "일시정지"}
+  ],
+  "lines": [{"said": 8}, {"said": 9, "sec": 3.0, "text": "내가 먼저 뛸게!"}, {"said": 10, "seg": 1}]
+}
+```
+
+- `run`: 실행 기록 폴더(절대 경로 또는 편집표 기준 상대 경로). `fps`(기본 60)와 `pip_box`(`[x, y, 폭, 높이]`)는 생략할 수 있다.
+- `segments`: 차례로 이어 붙인다. 재생은 게임 프레임 `from` 이상 `to` 미만을 `speed`배(0.25~4, 기본 1)로, 정지는 프레임 `hold`를 `sec`초 동안 보인다. `tag`는 그 구간의 왼쪽 위 배지다.
+- `lines`: `"all"`(모든 대사) 또는 목록. `said`는 `events.jsonl`의 대사 순번(0부터)이다. `text`를 주지 않으면 원문에서 말한 고양이의 별명 접두를 뗀다. `sec`를 주지 않으면 2.5초 + 글자당 5/60초 동안 보인다. 대사는 그 프레임이 처음 재생될 때 뜨며, `seg`(구간 번호, 0부터)를 주면 그 재생 구간에서 뜬다. `seg`를 준 대사의 프레임이 그 구간의 `from`보다 앞서면 구간 첫머리에 뜬다(녹화 시작 전에 한 첫 대사를 살릴 때 쓴다). 재생되지 않는 대사(`seg` 없이 첫 구간보다 앞선 프레임 포함)는 `timeline.json`의 `dropped`에 남는다.
+- 말풍선은 셋까지 항상 보인다. 더 많아 자리가 없으면 오래된 것부터 숨긴다.
+- ffmpeg는 환경 변수 `PIKOPARK_FFMPEG`, `bin\ffmpeg.exe`, PATH 순으로 고른다. 글꼴은 `PIKOPARK_FONT`, `PIKOPARK_FONT_BOLD`, 맑은 고딕 순이다.
+
 ## 실행 기록 확인
 
 실행마다 `agent\logs\coop-<시각>\` 폴더가 생긴다. 저장소에는 월드 1을 이어서 클리어한 실행 `coop-20261130-142339`가 들어 있다(영상 제외).
