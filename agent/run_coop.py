@@ -83,7 +83,8 @@ class Agent:
         t0 = time.time()
         rc = -1
         try:
-            self.proc = subprocess.Popen(plan.argv, cwd=self.work, env=agent_env() if name == "claude" else None,
+            self.proc = subprocess.Popen(plan.argv, cwd=self.work,
+                                         env={**agent_env(), **plan.extra_env} if name == "claude" else None,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, encoding="utf-8", errors="replace")
             self.proc.stdin.write(plan.stdin); self.proc.stdin.close()
@@ -207,9 +208,15 @@ def main():
     models = a.models.split(",") if a.models else random.Random(seed).sample(pool, len(pool))
     if len(models) != 8:
         sys.exit("--models needs eight entries")
+    try:
+        backends.validate_models(models, os.environ)
+    except ValueError as e:
+        sys.exit(str(e))
     wsl = backends.wsl_settings(os.environ, ROOT)
     used = sorted({backends.model_of(m)[0] for m in models})
     for backend in used:
+        if backend == "claude" and all(m == "deepseek-4.1" for m in models if backends.model_of(m)[0] == "claude"):
+            continue
         problem = login_problem(backend, wsl)
         if problem:
             sys.exit(f"{backend} cannot be used: {problem}")

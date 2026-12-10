@@ -9,7 +9,7 @@ import shlex
 import threading
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # Full model ids: the aliases follow the installed Claude Code's idea of "latest" (an old CLI gave 4.x models).
 MODEL_TABLE = {
@@ -17,6 +17,7 @@ MODEL_TABLE = {
     "opus": ("claude", "claude-opus-5-5"),
     "sonnet": ("claude", "claude-sonnet-5-5"),
     "haiku": ("claude", "claude-haiku-5-5"),
+    "deepseek-4.1": ("claude", "deepseek-v4.1-flash"),
     "astra": ("codex", "gpt-6.2-astra"),
     "sol": ("codex", "gpt-6.2-sol"),
     "terra": ("codex", "gpt-6.1-terra"),
@@ -49,11 +50,28 @@ class Turn:
     argv: list
     stdin: str
     files: dict
+    extra_env: dict = field(default_factory=dict)
 
 
 def model_of(key: str) -> tuple[str, str]:
     """(backend name, the model value its CLI takes). Unknown keys go to Claude as they are."""
     return MODEL_TABLE.get(key, ("claude", key))
+
+
+def validate_models(models: list, env: Mapping) -> None:
+    if "deepseek-4.1" in models:
+        missing = [key for key in ("PIKOPARK_DEEPSEEK_BASE_URL", "PIKOPARK_DEEPSEEK_API_KEY") if not env.get(key)]
+        if missing:
+            raise ValueError("missing required environment variables: " + ", ".join(missing))
+
+
+def seat_env(model: str, env: Mapping) -> dict:
+    if model != "deepseek-4.1":
+        return {}
+    model_id = MODEL_TABLE[model][1]
+    return {"ANTHROPIC_BASE_URL": env["PIKOPARK_DEEPSEEK_BASE_URL"],
+            "ANTHROPIC_API_KEY": env["PIKOPARK_DEEPSEEK_API_KEY"],
+            **{f"ANTHROPIC_DEFAULT_{name}_MODEL": model_id for name in ("OPUS", "SONNET", "HAIKU")}}
 
 
 def wsl_path(path: str) -> str:
@@ -127,9 +145,10 @@ class Backend:
 class Claude(Backend):
     name = "claude"
 
-    def __init__(self, seat: Seat, model_id: str, wsl: dict, session_id: str | None):
+    def __init__(self, seat: Seat, model_id: str, wsl: dict, session_id: str | None, extra_env: dict):
         super().__init__(seat, model_id, wsl, session_id or str(uuid.uuid4()))
         self.new_session = session_id is None
+        self.extra_env = extra_env
 
     @staticmethod
     def session_in(ev: dict) -> str | None:
@@ -145,10 +164,13 @@ class Claude(Backend):
                 "--permission-mode", "dontAsk", "--system-prompt", seat.prompt,
                 "--model", self.model_id, "--setting-sources", "project", "--disable-slash-commands"]
         argv += ["--session-id" if self.new_session else "--resume", self.session_id]
-        if seat.effort:
-            argv += ["--effort", seat.effort]
+        effort = seat.effort
+        if seat.model == "deepseek-4.1" and effort not in ("xhigh", "max"):
+            effort = "max"
+        if effort:
+            argv += ["--effort", effort]
         self.new_session = False
-        return Turn(argv, message, {"mcp.json": json.dumps(mcp, ensure_ascii=False)})
+        return Turn(argv, message, {"mcp.json": json.dumps(mcp, ensure_ascii=False)}, self.extra_env)
 
     def _event(self, ev: dict) -> list:
         out = []
@@ -354,6 +376,8 @@ BACKENDS = {b.name: b for b in (Claude, Codex, Agy)}
 
 def create(seat: Seat, env: Mapping, session_id: str | None = None) -> Backend:
     name, model_id = model_of(seat.model)
+    if name == "claude":
+        return Claude(seat, model_id, wsl_settings(env, seat.root), session_id, seat_env(seat.model, env))
     return BACKENDS[name](seat, model_id, wsl_settings(env, seat.root), session_id)
 
 

@@ -19,10 +19,10 @@ PROMPT = "You are P3.\nPlay together."
 CLAUDE = r"C:\bin\claude.exe"
 
 
-def make(model, effort=None):
+def make(model, effort=None, env=None):
     seat = backends.Seat(n=3, model=model, work=WORK, root=ROOT, addr=("127.0.0.1", 47000), prompt=PROMPT,
                          effort=effort, claude=CLAUDE, python=ROOT + r"\.venv\Scripts\python.exe")
-    return backends.create(seat, {})
+    return backends.create(seat, env or {})
 
 
 def exec_args(turn):
@@ -150,6 +150,32 @@ class ClaudeSeat(unittest.TestCase):
         self.assertEqual(first.argv, want("--session-id"))
         self.assertEqual(first.stdin, "go")
         self.assertEqual(backend.prepare("again").argv, want("--resume"))
+
+    def test_deepseek_plan(self):
+        env = {"PIKOPARK_DEEPSEEK_BASE_URL": "https://provider.example.test",
+               "PIKOPARK_DEEPSEEK_API_KEY": "example-key"}
+        for effort, expected in (("high", "max"), ("xhigh", "xhigh")):
+            turn = make("deepseek-4.1", effort=effort, env=env).prepare("go")
+            self.assertEqual(value_after(turn.argv, "--model"), "deepseek-v4.1-flash")
+            self.assertEqual(value_after(turn.argv, "--effort"), expected)
+            self.assertEqual(turn.extra_env["ANTHROPIC_BASE_URL"], env["PIKOPARK_DEEPSEEK_BASE_URL"])
+            self.assertEqual(turn.extra_env["ANTHROPIC_API_KEY"], env["PIKOPARK_DEEPSEEK_API_KEY"])
+            for name in ("OPUS", "SONNET", "HAIKU"):
+                self.assertEqual(turn.extra_env[f"ANTHROPIC_DEFAULT_{name}_MODEL"], "deepseek-v4.1-flash")
+            self.assertTrue(all(env["PIKOPARK_DEEPSEEK_API_KEY"] not in arg for arg in turn.argv))
+
+    def test_opus_plan_does_not_use_deepseek_env(self):
+        env = {"PIKOPARK_DEEPSEEK_BASE_URL": "https://provider.example.test",
+               "PIKOPARK_DEEPSEEK_API_KEY": "example-key"}
+        turn = make("opus", effort="high", env=env).prepare("go")
+        self.assertNotIn("ANTHROPIC_BASE_URL", turn.extra_env)
+        self.assertNotIn("ANTHROPIC_API_KEY", turn.extra_env)
+        self.assertEqual(value_after(turn.argv, "--effort"), "high")
+
+    def test_deepseek_requires_settings_before_start(self):
+        with self.assertRaisesRegex(ValueError, "PIKOPARK_DEEPSEEK_API_KEY"):
+            backends.validate_models(["deepseek-4.1"], {"PIKOPARK_DEEPSEEK_BASE_URL": "https://provider.example.test"})
+        backends.validate_models(["opus"], {})
 
 
 class Paths(unittest.TestCase):

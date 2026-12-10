@@ -87,6 +87,8 @@ powershell -NoExit -File tools\agent_login.ps1
 
 Claude 에이전트는 `%LOCALAPPDATA%\pikopark-agent\claude-config`의 전용 로그인을 쓴다. 사용자의 Claude Code 설정, CLAUDE.md, 메모리는 에이전트에게 전달되지 않는다.
 
+협동 플레이에서 `deepseek-4.1`을 쓰려면 Windows 사용자 환경 변수 `PIKOPARK_DEEPSEEK_BASE_URL`과 `PIKOPARK_DEEPSEEK_API_KEY`를 설정한다. 이 자리는 Claude Code CLI로 DeepSeek 호환 엔드포인트에 접속한다.
+
 ### Codex와 agy(Gemini) 자리
 
 `astra`, `sol`, `terra`(Codex CLI)와 `carbon`, `neon`(agy)은 Windows의 하네스가 `wsl.exe`로 WSL에서 띄운다. WSL에는 로그인한 `codex`, `agy`와 MCP 중계용 Python 환경이 필요하고, WSL에서 Windows의 `127.0.0.1`에 접속할 수 있어야 한다(미러 네트워킹).
@@ -130,6 +132,9 @@ tools\coop_start.ps1 --mix "fable:2,opus:2,sonnet:2,haiku:2" --until-clears 4 --
 
 # 8모델을 P1부터 한 마리씩
 tools\coop_start.ps1 --models "fable,opus,sonnet,astra,sol,terra,carbon,neon" --until-clears 4 --time-limit 60
+
+# deepseek-4.1도 모델로 지정할 수 있다
+tools\coop_start.ps1 --models "fable,opus,sonnet,astra,terra,carbon,neon,deepseek-4.1" --until-clears 4 --time-limit 60
 
 # 도중에 멈추기 (진행 중인 턴은 최대 3분 기다린다)
 tools\coop_stop.ps1
